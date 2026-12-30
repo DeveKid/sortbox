@@ -72,6 +72,8 @@ private fun DeliveryStatus?.badgeStyle(isDark: Boolean): Triple<Color, ImageVect
 @Composable
 fun OrdersScreen(
     orders: List<SmsMessageEntity>,
+    timeRange: com.sortbox.sms.data.model.TimeRangeFilter,
+    onTimeRangeChange: (com.sortbox.sms.data.model.TimeRangeFilter) -> Unit,
     onCopyText: (label: String, value: String) -> Unit,
     onOpenThread: (String) -> Unit
 ) {
@@ -112,10 +114,43 @@ fun OrdersScreen(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Orders & Deliveries", style = MaterialTheme.typography.headlineMedium)
                 Text(
-                    "Packages, couriers, AWBs & doorstep OTPs organized automatically",
+                    "${orders.size} shipment(s) · ${timeRange.label}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+
+        // Time Range Filter Pills
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    com.sortbox.sms.data.model.TimeRangeFilter.LAST_1_MONTH,
+                    com.sortbox.sms.data.model.TimeRangeFilter.LAST_3_MONTHS,
+                    com.sortbox.sms.data.model.TimeRangeFilter.LAST_6_MONTHS,
+                    com.sortbox.sms.data.model.TimeRangeFilter.ALL_TIME
+                ).forEach { range ->
+                    val selected = timeRange == range
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100))
+                            .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
+                            .border(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f), RoundedCornerShape(100))
+                            .clickable { onTimeRangeChange(range) }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = range.label,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
+                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
         }
 

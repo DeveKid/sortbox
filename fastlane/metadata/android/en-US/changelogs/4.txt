@@ -1,0 +1,5 @@
+- Fixed duplicate transactions appearing multiple times in Finance (both database-level systemSmsId dedupe and semantic bank-alert dedupe within 24h / UPI Ref match)
+- Added universal Time Range filters across Finance (Last 1M default, This Month, 3M, 6M, 1Y, All Time), Orders, and Reminders
+- Added Bank/Account pills, Debits/Credits/Refunds filter chips, and tappable Category drill-down on Finance (plus tap any transaction to open its original SMS thread)
+- Filtered out loan/pre-approved/disbursement promotional noise and currency-string merchant false positives (e.g. "Continue Disbursement", "Rs. 280.00")
+- Expanded Indian bank header recognition (Yes Bank, IndusInd, Federal, RBL, Canara, BoB, PNB, Union Bank, AU Bank, OneCard, slice, Jupiter, HSBC, StanChart)

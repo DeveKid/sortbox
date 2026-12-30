@@ -44,10 +44,19 @@ object EntityExtractor {
     private val GENERIC_DATE_REGEX = Regex("""\b(\d{1,2}[\s/\-](?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)(?:[\s/\-]\d{2,4})?)\b""", RegexOption.IGNORE_CASE)
 
     private val IGNORE_MERCHANTS = setOf(
-        "your", "our", "the", "this", "that", "account", "a/c", "card", "bank",
+        "your", "our", "the", "this", "that", "account", "a/c", "ac", "card", "bank",
         "india", "upi", "imps", "neft", "rtgs", "netbanking", "pos", "atm", "online",
-        "mobile", "branch", "info", "alert", "sms", "call"
+        "mobile", "branch", "info", "alert", "sms", "call", "continue", "complete",
+        "proceed", "verify", "activate", "avail", "claim", "apply", "update", "manage",
+        "view", "check", "download", "pay", "pay now", "block", "freeze", "limit",
+        "disbursement", "application", "know more", "click", "click here", "continue disbursement",
+        "rs", "inr", "usd", "eur", "gbp", "balance", "avl", "available", "due", "minimum",
+        "total", "bill", "statement", "emi", "loan", "offer", "reward", "points", "cashback",
+        "you", "customer", "dear", "dear customer", "sender", "receiver", "merchant", "beneficiary"
     )
+
+    private val CURRENCY_MERCHANT_REGEX = Regex("""^(?:rs\.?|inr|usd|eur|gbp|₹|\$|€|£)?\s*[\d,]+(?:\.\d+)?$""", RegexOption.IGNORE_CASE)
+    private val BAD_MERCHANT_PHRASE_REGEX = Regex("""\b(?:disbursement|pre[\s-]?approved|eligible|know more|click here|apply now|verify now|complete your|resume your|continue your|credit limit|avl limit|minimum due|total due|pay before|avoid late)\b""", RegexOption.IGNORE_CASE)
 
     fun parseDltHeader(sender: String): Pair<String?, Boolean> {
         val clean = sender.trim().uppercase(Locale.US)
@@ -72,6 +81,20 @@ object EntityExtractor {
         code.contains("AXIS") -> "Axis Bank"
         code.contains("KOTAK") -> "Kotak Bank"
         code.contains("IDFC") -> "IDFC FIRST"
+        code.contains("YESBNK") || code.contains("YESBK") -> "Yes Bank"
+        code.contains("INDUSB") -> "IndusInd Bank"
+        code.contains("FEDBNK") || code.contains("FEDERL") -> "Federal Bank"
+        code.contains("RBLBNK") || code.contains("RBLBK") -> "RBL Bank"
+        code.contains("CANBNK") -> "Canara Bank"
+        code.contains("BOBSMS") || code.contains("BARODA") -> "Bank of Baroda"
+        code.contains("PNBSMS") -> "PNB"
+        code.contains("UNIONB") -> "Union Bank"
+        code.contains("AUBANK") || code.contains("AUFB") -> "AU Bank"
+        code.contains("ONECRD") -> "OneCard"
+        code.contains("SLICE") -> "slice"
+        code.contains("JUPITR") -> "Jupiter"
+        code.contains("HSBC") -> "HSBC"
+        code.contains("SCBL") || code.contains("STANC") -> "StanChart"
         code.contains("AMEX") -> "Amex"
         code.contains("ZOMATO") -> "Zomato"
         code.contains("SWIGGY") -> "Swiggy"
@@ -192,6 +215,7 @@ object EntityExtractor {
 
     private fun extractTransactionType(body: String, hasAmount: Boolean): TransactionType? {
         if (!hasAmount) return null
+        if (TransactionDeduplicator.isLikelyNonTransactionNoise(body)) return null
         val lower = body.lowercase(Locale.US)
         return when {
             lower.containsAny("refund", "reversed", "reversal", "cashback credited") -> TransactionType.REFUND
@@ -213,7 +237,10 @@ object EntityExtractor {
             if (cleaned.length < 2) continue
             val lower = cleaned.lowercase(Locale.US)
             if (lower in IGNORE_MERCHANTS) continue
-            if (lower.startsWith("a/c") || lower.startsWith("xx") || lower.all { it.isDigit() }) continue
+            if (lower.startsWith("a/c") || lower.startsWith("xx") || lower.startsWith("rs") || lower.startsWith("inr")) continue
+            if (CURRENCY_MERCHANT_REGEX.matches(cleaned)) continue
+            if (BAD_MERCHANT_PHRASE_REGEX.containsMatchIn(cleaned)) continue
+            if (lower.all { it.isDigit() || it == '.' || it == ',' }) continue
             return formatMerchant(cleaned)
         }
         return null

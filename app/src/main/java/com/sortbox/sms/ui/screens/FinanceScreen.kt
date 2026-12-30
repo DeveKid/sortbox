@@ -1,6 +1,9 @@
 package com.sortbox.sms.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,13 +17,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -29,11 +35,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sortbox.sms.ai.LocalQueryEngine
 import com.sortbox.sms.data.model.FinanceSummary
 import com.sortbox.sms.data.model.SpendBucket
+import com.sortbox.sms.data.model.TimeRangeFilter
 import com.sortbox.sms.data.model.TransactionType
+import com.sortbox.sms.data.model.TransactionTypeFilter
 import com.sortbox.sms.ui.components.GlassCard
 import com.sortbox.sms.ui.components.formatRelativeTime
 import com.sortbox.sms.ui.theme.LocalIsDarkTheme
@@ -54,6 +63,15 @@ private fun bucketColor(bucket: SpendBucket): Color = when (bucket) {
 @Composable
 fun FinanceScreen(
     summary: FinanceSummary,
+    timeRange: TimeRangeFilter,
+    typeFilter: TransactionTypeFilter,
+    accountFilter: String?,
+    bucketFilter: SpendBucket?,
+    onTimeRangeChange: (TimeRangeFilter) -> Unit,
+    onTypeFilterChange: (TransactionTypeFilter) -> Unit,
+    onAccountFilterChange: (String?) -> Unit,
+    onBucketFilterChange: (SpendBucket?) -> Unit,
+    onOpenThread: (String) -> Unit,
     onOpenAskAi: () -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
@@ -62,7 +80,7 @@ fun FinanceScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             Row(
@@ -70,13 +88,63 @@ fun FinanceScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Finance", style = MaterialTheme.typography.headlineMedium)
+                    val dedupeLabel = if (summary.duplicatesMerged > 0) {
+                        " · ${summary.duplicatesMerged} duplicate${if (summary.duplicatesMerged == 1) "" else "s"} merged"
+                    } else ""
                     Text(
-                        "Computed offline from ${summary.transactionCount} bank/UPI SMS",
+                        "${summary.transactionCount} unique txn(s) · ${timeRange.label}$dedupeLabel",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+        }
+
+        // Time Range Filter Pills
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TimeRangeFilter.entries.forEach { range ->
+                    val selected = timeRange == range
+                    FilterPill(
+                        label = range.label,
+                        selected = selected,
+                        accent = MaterialTheme.colorScheme.primary,
+                        onClick = { onTimeRangeChange(range) }
+                    )
+                }
+            }
+        }
+
+        // Bank / Account Filter Pills (when more than 1 bank exists)
+        if (summary.availableAccounts.size > 1) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterPill(
+                        label = "All Banks",
+                        selected = accountFilter == null,
+                        accent = MaterialTheme.colorScheme.secondary,
+                        onClick = { onAccountFilterChange(null) }
+                    )
+                    summary.availableAccounts.forEach { bank ->
+                        FilterPill(
+                            label = bank,
+                            selected = accountFilter == bank,
+                            accent = MaterialTheme.colorScheme.secondary,
+                            onClick = { onAccountFilterChange(bank) }
+                        )
+                    }
                 }
             }
         }
@@ -97,7 +165,7 @@ fun FinanceScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "TOTAL SPENT (TRACKED SMS)",
+                            text = "TOTAL SPENT · ${timeRange.shortLabel.uppercase()}${accountFilter?.let { " · ${it.uppercase()}" } ?: ""}",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -116,6 +184,7 @@ fun FinanceScreen(
                                 .weight(1f)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(SuccessGreen.copy(alpha = 0.12f))
+                                .clickable { onTypeFilterChange(TransactionTypeFilter.CREDIT) }
                                 .padding(12.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -133,6 +202,7 @@ fun FinanceScreen(
                                 .weight(1f)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                .clickable { onTypeFilterChange(TransactionTypeFilter.REFUND) }
                                 .padding(12.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -150,7 +220,7 @@ fun FinanceScreen(
             }
         }
 
-        // Spend Breakdown Bars
+        // Spend Breakdown Bars (tappable for drill-down!)
         if (summary.byBucket.isNotEmpty()) {
             item {
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
@@ -169,12 +239,21 @@ fun FinanceScreen(
                         summary.byBucket.forEach { (bucket, amount) ->
                             val frac = (amount / maxBucket).toFloat().coerceIn(0.05f, 1f)
                             val color = bucketColor(bucket)
-                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            val isSelected = bucketFilter == bucket
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isSelected) color.copy(alpha = 0.12f) else Color.Transparent)
+                                    .clickable { onBucketFilterChange(bucket) }
+                                    .padding(vertical = 4.dp, horizontal = if (isSelected) 6.dp else 0.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text(bucket.label, style = MaterialTheme.typography.bodyMedium)
+                                    Text(bucket.label, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal))
                                     Text(
                                         LocalQueryEngine.formatMoney(amount, summary.currency),
                                         style = MaterialTheme.typography.labelLarge,
@@ -218,13 +297,22 @@ fun FinanceScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     Text(
                                         "${idx + 1}",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    Text(merchant, style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        merchant,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                                 Text(
                                     LocalQueryEngine.formatMoney(total, summary.currency),
@@ -237,41 +325,141 @@ fun FinanceScreen(
             }
         }
 
-        // Recent Transactions
+        // Recent Transactions + Type Filter Strip
         item {
-            Text(
-                "Recent Transactions",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-        }
-
-        items(summary.recentTransactions, key = { it.messageId }) { tx ->
-            val incoming = tx.type == TransactionType.CREDIT || tx.type == TransactionType.REFUND
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Transactions (${summary.recentTransactions.size})",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    if (bucketFilter != null) {
+                        Surface(
+                            shape = RoundedCornerShape(100),
+                            color = bucketColor(bucketFilter).copy(alpha = 0.16f),
+                            onClick = { onBucketFilterChange(null) }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(bucketFilter.label, style = MaterialTheme.typography.labelSmall, color = bucketColor(bucketFilter))
+                                Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = bucketColor(bucketFilter), modifier = Modifier.size(12.dp))
+                            }
+                        }
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(tx.merchant, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
-                        val meta = buildList {
-                            add(tx.bucket.label)
-                            tx.accountLast4?.let { add("••$it") }
-                            add(formatRelativeTime(tx.timestamp))
-                        }.joinToString(" · ")
-                        Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TransactionTypeFilter.entries.forEach { tf ->
+                        FilterPill(
+                            label = tf.label,
+                            selected = typeFilter == tf,
+                            accent = MaterialTheme.colorScheme.primary,
+                            onClick = { onTypeFilterChange(tf) }
+                        )
                     }
-                    Text(
-                        text = (if (incoming) "+" else "-") + LocalQueryEngine.formatMoney(tx.amount, tx.currency),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = if (incoming) SuccessGreen else MaterialTheme.colorScheme.onSurface
-                    )
                 }
             }
         }
+
+        if (summary.recentTransactions.isEmpty()) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 28.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "No transactions for these filters.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
+            items(summary.recentTransactions, key = { it.messageId }) { tx ->
+                val incoming = tx.type == TransactionType.CREDIT || tx.type == TransactionType.REFUND
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { if (tx.threadKey.isNotBlank()) onOpenThread(tx.threadKey) }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                            Text(
+                                tx.merchant,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val meta = buildList {
+                                add(tx.bucket.label)
+                                if (tx.sender != tx.merchant) add(tx.sender)
+                                tx.accountLast4?.let { add("••$it") }
+                                add(formatRelativeTime(tx.timestamp))
+                            }.joinToString(" · ")
+                            Text(
+                                meta,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = (if (incoming) "+" else "-") + LocalQueryEngine.formatMoney(tx.amount, tx.currency),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = if (incoming) SuccessGreen else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterPill(
+    label: String,
+    selected: Boolean,
+    accent: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(100))
+            .background(if (selected) accent else MaterialTheme.colorScheme.surface)
+            .border(
+                1.dp,
+                if (selected) accent else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
+                RoundedCornerShape(100)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            ),
+            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

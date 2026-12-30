@@ -1,6 +1,7 @@
 package com.sortbox.sms.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -21,11 +23,16 @@ import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Train
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -37,6 +44,7 @@ import com.sortbox.sms.ai.LocalQueryEngine
 import com.sortbox.sms.data.db.SmsMessageEntity
 import com.sortbox.sms.data.model.ReminderType
 import com.sortbox.sms.data.model.SmsCategory
+import com.sortbox.sms.data.model.TimeRangeFilter
 import com.sortbox.sms.ui.components.GlassCard
 import com.sortbox.sms.ui.theme.LocalIsDarkTheme
 import com.sortbox.sms.ui.theme.SuccessGreen
@@ -45,12 +53,22 @@ import com.sortbox.sms.ui.theme.accentColor
 @Composable
 fun RemindersScreen(
     reminders: List<SmsMessageEntity>,
+    timeRange: TimeRangeFilter,
+    onTimeRangeChange: (TimeRangeFilter) -> Unit,
     onToggleDone: (Long, Boolean) -> Unit,
     onOpenThread: (String) -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
     val accent = SmsCategory.REMINDER.accentColor(isDark)
+    var statusFilter by remember { mutableStateOf("ACTIVE") }
     val upcomingCount = reminders.count { !it.reminderDone }
+    val filtered = remember(reminders, statusFilter) {
+        when (statusFilter) {
+            "ACTIVE" -> reminders.filter { !it.reminderDone }
+            "DONE" -> reminders.filter { it.reminderDone }
+            else -> reminders
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -61,14 +79,43 @@ fun RemindersScreen(
             Column {
                 Text("Reminders", style = MaterialTheme.typography.headlineMedium)
                 Text(
-                    "$upcomingCount active bills, flights, trains & deliveries extracted on-device",
+                    "$upcomingCount active · ${timeRange.label}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        if (reminders.isEmpty()) {
+        // Filter row: status + time range
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("ACTIVE" to "Active", "DONE" to "Done", "ALL" to "All").forEach { (k, label) ->
+                    FilterChip(
+                        selected = statusFilter == k,
+                        onClick = { statusFilter = k },
+                        label = { Text(label, style = MaterialTheme.typography.labelMedium) }
+                    )
+                }
+                listOf(
+                    TimeRangeFilter.LAST_1_MONTH,
+                    TimeRangeFilter.LAST_3_MONTHS,
+                    TimeRangeFilter.ALL_TIME
+                ).forEach { range ->
+                    FilterChip(
+                        selected = timeRange == range,
+                        onClick = { onTimeRangeChange(range) },
+                        label = { Text(range.shortLabel, style = MaterialTheme.typography.labelMedium) }
+                    )
+                }
+            }
+        }
+
+        if (filtered.isEmpty()) {
             item {
                 Box(
                     modifier = Modifier
@@ -77,14 +124,14 @@ fun RemindersScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        "No bills or travel alerts yet.",
+                        "No reminders match these filters.",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         } else {
-            items(reminders, key = { it.id }) { msg ->
+            items(filtered, key = { it.id }) { msg ->
                 val icon = when (msg.reminderType) {
                     ReminderType.FLIGHT -> Icons.Rounded.Flight
                     ReminderType.TRAIN -> Icons.Rounded.Train

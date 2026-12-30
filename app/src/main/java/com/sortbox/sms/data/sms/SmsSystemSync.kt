@@ -13,6 +13,8 @@ import com.sortbox.sms.ai.SmsAiEngine
 import com.sortbox.sms.data.db.SmsDao
 import com.sortbox.sms.data.db.SmsMessageEntity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -20,6 +22,8 @@ import kotlinx.coroutines.withContext
  * and classifies them on-device. Works with zero network access.
  */
 object SmsSystemSync {
+
+    private val syncMutex = Mutex()
 
     fun requiredPermissions(): Array<String> = buildList {
         add(Manifest.permission.READ_SMS)
@@ -42,10 +46,12 @@ object SmsSystemSync {
         dao: SmsDao,
         aiEngine: SmsAiEngine,
         maxMessages: Int = 1500
-    ): Int = withContext(Dispatchers.IO) {
-        if (!hasReadSmsPermission(context)) return@withContext -1
+    ): Int = syncMutex.withLock {
+        withContext(Dispatchers.IO) {
+            if (!hasReadSmsPermission(context)) return@withContext -1
+            dao.deleteDuplicateSystemSmsRows()
 
-        val existingIds = dao.getSyncedSystemIds().toHashSet()
+            val existingIds = dao.getSyncedSystemIds().toHashSet()
         val contactsMap = loadContactMap(context)
 
         val projection = arrayOf(
@@ -133,8 +139,10 @@ object SmsSystemSync {
             // Once real messages arrive, remove demo seed records so inbox is authentic
             dao.deleteDemoMessages()
             dao.insertMessages(imported)
+            dao.deleteDuplicateSystemSmsRows()
         }
         imported.size
+        }
     }
 
     fun sendSms(context: Context, destination: String, text: String): Boolean {
@@ -191,10 +199,12 @@ object SmsSystemSync {
         context: Context,
         dao: SmsDao,
         aiEngine: SmsAiEngine
-    ): Int = withContext(Dispatchers.IO) {
-        val contactsMap = loadContactMap(context)
-        val existing = dao.getAllMessages().filter { !it.isDemo }
-        if (existing.isEmpty()) return@withContext 0
+    ): Int = syncMutex.withLock {
+        withContext(Dispatchers.IO) {
+            dao.deleteDuplicateSystemSmsRows()
+            val contactsMap = loadContactMap(context)
+            val existing = dao.getAllMessages().filter { !it.isDemo }
+            if (existing.isEmpty()) return@withContext 0
 
         val updated = existing.map { msg ->
             val phoneKey = normalizePhone(msg.sender)
@@ -236,6 +246,7 @@ object SmsSystemSync {
         }
         dao.insertMessages(updated)
         updated.size
+        }
     }
 
     /**

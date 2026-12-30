@@ -88,6 +88,17 @@ interface SmsDao {
     @Query("DELETE FROM sms_messages WHERE isDemo = 1")
     suspend fun deleteDemoMessages()
 
+    @Query("""
+        DELETE FROM sms_messages
+        WHERE systemSmsId IS NOT NULL
+        AND id NOT IN (
+            SELECT MIN(id) FROM sms_messages
+            WHERE systemSmsId IS NOT NULL
+            GROUP BY systemSmsId
+        )
+    """)
+    suspend fun deleteDuplicateSystemSmsRows(): Int
+
     @Query("DELETE FROM sms_messages WHERE otpCode IS NOT NULL AND timestamp < :cutoff")
     suspend fun deleteOldOtps(cutoff: Long): Int
 

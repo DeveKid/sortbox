@@ -91,9 +91,30 @@ object LocalQueryEngine {
         }
 
         // 4. Spend / Finance queries
-        val spendKeywords = listOf("spend", "spent", "debit", "paid", "expense", "cost", "credit", "received", "salary", "refund", "how much", "total", "food", "swiggy", "zomato", "amazon", "uber", "shopping", "grocery", "groceries", "travel", "hdfc", "icici", "sbi", "axis")
+        val spendKeywords = listOf("spend", "spent", "debit", "paid", "expense", "cost", "credit", "received", "salary", "refund", "how much", "total", "food", "swiggy", "zomato", "amazon", "uber", "shopping", "grocery", "groceries", "travel", "hdfc", "icici", "sbi", "axis", "idfc", "yes bank")
         if (spendKeywords.any { q.contains(it) }) {
             val isCreditQuery = q.contains("credit") || q.contains("received") || q.contains("salary") || q.contains("income") || q.contains("refund")
+            val now = System.currentTimeMillis()
+            val timeCutoff = when {
+                q.contains("today") -> now - 86_400_000L
+                q.contains("this week") || q.contains("last 7") -> now - 7L * 86_400_000L
+                q.contains("this month") -> {
+                    java.util.Calendar.getInstance().apply {
+                        timeInMillis = now
+                        set(java.util.Calendar.DAY_OF_MONTH, 1)
+                        set(java.util.Calendar.HOUR_OF_DAY, 0)
+                        set(java.util.Calendar.MINUTE, 0)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }.timeInMillis
+                }
+                q.contains("last month") || q.contains("last 1 month") || q.contains("30 days") -> now - 30L * 86_400_000L
+                q.contains("last 3 month") || q.contains("3 months") -> now - 90L * 86_400_000L
+                q.contains("last 6 month") || q.contains("6 months") -> now - 180L * 86_400_000L
+                q.contains("this year") || q.contains("last year") -> now - 365L * 86_400_000L
+                else -> 0L
+            }
+
             val bucketFilter = when {
                 q.contains("food") || q.contains("dining") || q.contains("swiggy") || q.contains("zomato") -> SpendBucket.FOOD
                 q.contains("travel") || q.contains("uber") || q.contains("flight") || q.contains("train") || q.contains("fuel") -> SpendBucket.TRAVEL
@@ -103,11 +124,13 @@ object LocalQueryEngine {
                 else -> null
             }
 
-            val keywordTerms = listOf("hdfc", "icici", "sbi", "axis", "kotak", "zomato", "swiggy", "amazon", "flipkart", "uber", "ola", "blinkit", "zepto", "netflix", "spotify", "airtel", "jio", "bescom")
+            val keywordTerms = listOf("hdfc", "icici", "sbi", "axis", "kotak", "idfc", "yes bank", "zomato", "swiggy", "amazon", "flipkart", "uber", "ola", "blinkit", "zepto", "netflix", "spotify", "airtel", "jio", "bescom")
                 .filter { q.contains(it) }
 
-            val txMessages = messages.filter { msg ->
-                if (msg.amount == null || msg.amount <= 0.0) return@filter false
+            val timeScoped = if (timeCutoff > 0L) messages.filter { it.timestamp >= timeCutoff } else messages
+            val deduped = TransactionDeduplicator.deduplicate(timeScoped)
+
+            val txMessages = deduped.unique.filter { msg ->
                 val typeOk = if (isCreditQuery) {
                     msg.transactionType == TransactionType.CREDIT || msg.transactionType == TransactionType.REFUND
                 } else {
@@ -120,36 +143,25 @@ object LocalQueryEngine {
                         msg.displaySender.lowercase(Locale.US).contains(kw) ||
                         (msg.merchant?.lowercase(Locale.US)?.contains(kw) == true)
                 }
-                bucketOk || (keywordTerms.isNotEmpty() && keywordOk)
-            }.sortedByDescending { it.timestamp }
-
-            val finalMatches = if (keywordTerms.isNotEmpty()) {
-                txMessages.filter { msg ->
-                    keywordTerms.any { kw ->
-                        msg.body.lowercase(Locale.US).contains(kw) ||
-                            msg.displaySender.lowercase(Locale.US).contains(kw) ||
-                            (msg.merchant?.lowercase(Locale.US)?.contains(kw) == true)
-                    }
-                }
-            } else {
-                txMessages
+                bucketOk && keywordOk
             }
 
-            val total = finalMatches.sumOf { it.amount ?: 0.0 }
-            val currency = finalMatches.firstOrNull()?.currency ?: "INR"
+            val total = txMessages.sumOf { it.amount ?: 0.0 }
+            val currency = txMessages.firstOrNull()?.currency ?: "INR"
             val label = when {
                 keywordTerms.isNotEmpty() -> keywordTerms.joinToString(", ") { it.uppercase(Locale.US) }
                 bucketFilter != null -> bucketFilter.label
                 isCreditQuery -> "Credits & Refunds"
                 else -> "Total Debit Spend"
             }
+            val dedupeNote = if (deduped.duplicatesMerged > 0) " (${deduped.duplicatesMerged} duplicate alert(s) merged)" else ""
 
             return QueryAnswer(
-                headline = "$label · ${finalMatches.size} txn(s)",
-                detail = if (finalMatches.isEmpty()) "No matching local transactions found." else "Computed offline from ${finalMatches.size} verified transaction SMS.",
-                matchedMessageIds = finalMatches.map { it.id },
+                headline = "$label · ${txMessages.size} unique txn(s)",
+                detail = if (txMessages.isEmpty()) "No matching local transactions found." else "Deduplicated from verified transaction SMS$dedupeNote.",
+                matchedMessageIds = txMessages.map { it.id },
                 highlightedValue = formatMoney(total, currency),
-                chips = listOf("Top merchants", "Food spend", "Bills due")
+                chips = listOf("This month", "Last month", "Food spend", "Bills due")
             )
         }
 

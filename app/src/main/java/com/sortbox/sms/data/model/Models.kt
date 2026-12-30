@@ -129,11 +129,49 @@ data class ThreadSummary(
     val userOverridden: Boolean = false
 )
 
+enum class TimeRangeFilter(val label: String, val shortLabel: String) {
+    LAST_1_MONTH("Last 1 month", "1M"),
+    THIS_MONTH("This month", "This Mo"),
+    LAST_3_MONTHS("Last 3 months", "3M"),
+    LAST_6_MONTHS("Last 6 months", "6M"),
+    LAST_YEAR("Last 1 year", "1Y"),
+    ALL_TIME("All time", "All");
+
+    fun startTimestamp(nowMillis: Long = System.currentTimeMillis()): Long {
+        if (this == ALL_TIME) return 0L
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = nowMillis }
+        return when (this) {
+            THIS_MONTH -> {
+                cal.set(java.util.Calendar.DAY_OF_MONTH, 1)
+                cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+                cal.set(java.util.Calendar.MINUTE, 0)
+                cal.set(java.util.Calendar.SECOND, 0)
+                cal.set(java.util.Calendar.MILLISECOND, 0)
+                cal.timeInMillis
+            }
+            LAST_1_MONTH -> nowMillis - 30L * 86_400_000L
+            LAST_3_MONTHS -> nowMillis - 90L * 86_400_000L
+            LAST_6_MONTHS -> nowMillis - 180L * 86_400_000L
+            LAST_YEAR -> nowMillis - 365L * 86_400_000L
+            ALL_TIME -> 0L
+        }
+    }
+}
+
+enum class TransactionTypeFilter(val label: String) {
+    ALL("All"),
+    DEBIT("Debits"),
+    CREDIT("Credits"),
+    REFUND("Refunds")
+}
+
 data class FinanceSummary(
     val totalDebit: Double,
     val totalCredit: Double,
     val totalRefund: Double,
     val transactionCount: Int,
+    val duplicatesMerged: Int = 0,
+    val availableAccounts: List<String> = emptyList(),
     val byBucket: Map<SpendBucket, Double>,
     val topMerchants: List<Pair<String, Double>>,
     val recentTransactions: List<TransactionItem>,
@@ -142,6 +180,7 @@ data class FinanceSummary(
 
 data class TransactionItem(
     val messageId: Long,
+    val threadKey: String = "",
     val sender: String,
     val merchant: String,
     val amount: Double,
@@ -149,6 +188,7 @@ data class TransactionItem(
     val type: TransactionType,
     val bucket: SpendBucket,
     val accountLast4: String?,
+    val upiRef: String? = null,
     val timestamp: Long,
     val snippet: String
 )

@@ -95,8 +95,14 @@ fun SortboxNavHost(viewModel: MainViewModel) {
     val hasSmsPermission by viewModel.hasSmsPermission.collectAsState()
     val isSyncing by viewModel.isSyncing.collectAsState()
     val orders by viewModel.orders.collectAsState()
+    val ordersTimeRange by viewModel.ordersTimeRange.collectAsState()
     val financeSummary by viewModel.financeSummary.collectAsState()
+    val financeTimeRange by viewModel.financeTimeRange.collectAsState()
+    val financeTypeFilter by viewModel.financeTypeFilter.collectAsState()
+    val financeAccountFilter by viewModel.financeAccountFilter.collectAsState()
+    val financeBucketFilter by viewModel.financeBucketFilter.collectAsState()
     val reminders by viewModel.reminders.collectAsState()
+    val remindersTimeRange by viewModel.remindersTimeRange.collectAsState()
     val spamMessages by viewModel.spamMessages.collectAsState()
     val promoMessages by viewModel.promoMessages.collectAsState()
     val oldOtpCount by viewModel.oldOtpCount.collectAsState()
@@ -189,6 +195,8 @@ fun SortboxNavHost(viewModel: MainViewModel) {
                 composable(TopTab.ORDERS.route) {
                     OrdersScreen(
                         orders = orders,
+                        timeRange = ordersTimeRange,
+                        onTimeRangeChange = viewModel::setOrdersTimeRange,
                         onCopyText = viewModel::copyToClipboard,
                         onOpenThread = { key -> navController.navigate("thread/${Uri.encode(key)}") }
                     )
@@ -197,6 +205,15 @@ fun SortboxNavHost(viewModel: MainViewModel) {
                 composable(TopTab.FINANCE.route) {
                     FinanceScreen(
                         summary = financeSummary,
+                        timeRange = financeTimeRange,
+                        typeFilter = financeTypeFilter,
+                        accountFilter = financeAccountFilter,
+                        bucketFilter = financeBucketFilter,
+                        onTimeRangeChange = viewModel::setFinanceTimeRange,
+                        onTypeFilterChange = viewModel::setFinanceTypeFilter,
+                        onAccountFilterChange = viewModel::setFinanceAccountFilter,
+                        onBucketFilterChange = viewModel::setFinanceBucketFilter,
+                        onOpenThread = { key -> navController.navigate("thread/${Uri.encode(key)}") },
                         onOpenAskAi = { showAskAi = true }
                     )
                 }
@@ -204,6 +221,8 @@ fun SortboxNavHost(viewModel: MainViewModel) {
                 composable(TopTab.REMINDERS.route) {
                     RemindersScreen(
                         reminders = reminders,
+                        timeRange = remindersTimeRange,
+                        onTimeRangeChange = viewModel::setRemindersTimeRange,
                         onToggleDone = viewModel::setReminderDone,
                         onOpenThread = { key -> navController.navigate("thread/${Uri.encode(key)}") }
                     )

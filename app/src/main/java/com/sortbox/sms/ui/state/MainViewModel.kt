@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.sortbox.sms.SortboxApp
 import com.sortbox.sms.ai.ExtractiveLocalSummarizer
 import com.sortbox.sms.ai.LocalQueryEngine
+import com.sortbox.sms.ai.TransactionDeduplicator
 import com.sortbox.sms.data.db.SenderOverrideEntity
 import com.sortbox.sms.data.db.SmsMessageEntity
 import com.sortbox.sms.data.db.ThreadMetaEntity
@@ -21,8 +22,10 @@ import com.sortbox.sms.data.model.SmsCategory
 import com.sortbox.sms.data.model.SpendBucket
 import com.sortbox.sms.data.model.ThemeMode
 import com.sortbox.sms.data.model.ThreadSummary
+import com.sortbox.sms.data.model.TimeRangeFilter
 import com.sortbox.sms.data.model.TransactionItem
 import com.sortbox.sms.data.model.TransactionType
+import com.sortbox.sms.data.model.TransactionTypeFilter
 import com.sortbox.sms.data.seed.DemoDataSeeder
 import com.sortbox.sms.data.sms.BackupManager
 import com.sortbox.sms.data.sms.SmsSystemSync
@@ -66,6 +69,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _isSyncing = MutableStateFlow(false)
     val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
+
+    // Universal Analytics Filters
+    private val _financeTimeRange = MutableStateFlow(TimeRangeFilter.LAST_1_MONTH)
+    val financeTimeRange: StateFlow<TimeRangeFilter> = _financeTimeRange.asStateFlow()
+
+    private val _financeTypeFilter = MutableStateFlow(TransactionTypeFilter.ALL)
+    val financeTypeFilter: StateFlow<TransactionTypeFilter> = _financeTypeFilter.asStateFlow()
+
+    private val _financeAccountFilter = MutableStateFlow<String?>(null)
+    val financeAccountFilter: StateFlow<String?> = _financeAccountFilter.asStateFlow()
+
+    private val _financeBucketFilter = MutableStateFlow<SpendBucket?>(null)
+    val financeBucketFilter: StateFlow<SpendBucket?> = _financeBucketFilter.asStateFlow()
+
+    private val _ordersTimeRange = MutableStateFlow(TimeRangeFilter.LAST_3_MONTHS)
+    val ordersTimeRange: StateFlow<TimeRangeFilter> = _ordersTimeRange.asStateFlow()
+
+    private val _remindersTimeRange = MutableStateFlow(TimeRangeFilter.ALL_TIME)
+    val remindersTimeRange: StateFlow<TimeRangeFilter> = _remindersTimeRange.asStateFlow()
 
     val themeMode: StateFlow<ThemeMode> = prefs.themeMode
         .stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.DARK)
@@ -139,11 +161,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         msgs.firstOrNull { !it.otpCode.isNullOrBlank() && it.timestamp >= cutoff && it.category == SmsCategory.OTP }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    val financeSummary: StateFlow<FinanceSummary> = combine(allMessages) { (msgs) ->
-        val txMsgs = msgs.filter { it.amount != null && it.transactionType != null && it.spamScore < 45 }
-        val debits = txMsgs.filter { it.transactionType == TransactionType.DEBIT }
-        val credits = txMsgs.filter { it.transactionType == TransactionType.CREDIT }
-        val refunds = txMsgs.filter { it.transactionType == TransactionType.REFUND }
+    val financeSummary: StateFlow<FinanceSummary> = combine(
+        allMessages,
+        financeTimeRange,
+        financeTypeFilter,
+        financeAccountFilter,
+        financeBucketFilter
+    ) { msgs, timeRange, typeFilter, accountFilter, bucketFilter ->
+        val startTs = timeRange.startTimestamp()
+        val inRange = if (startTs > 0L) msgs.filter { it.timestamp >= startTs } else msgs
+        val deduped = TransactionDeduplicator.deduplicate(inRange)
+
+        // Discover available bank/account pills from deduplicated transactions in this window
+        val availableAccounts = deduped.unique
+            .map { it.displaySender }
+            .distinct()
+            .sorted()
+
+        val accountScoped = if (accountFilter == null) {
+            deduped.unique
+        } else {
+            deduped.unique.filter { it.displaySender == accountFilter || it.accountLast4 == accountFilter }
+        }
+
+        val debits = accountScoped.filter { it.transactionType == TransactionType.DEBIT }
+        val credits = accountScoped.filter { it.transactionType == TransactionType.CREDIT }
+        val refunds = accountScoped.filter { it.transactionType == TransactionType.REFUND }
 
         val byBucket = mutableMapOf<SpendBucket, Double>()
         val byMerchant = mutableMapOf<String, Double>()
@@ -154,9 +197,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             byMerchant[merch] = (byMerchant[merch] ?: 0.0) + (m.amount ?: 0.0)
         }
 
-        val items = txMsgs.take(25).map { m ->
+        val displayTx = accountScoped.filter { m ->
+            val typeOk = when (typeFilter) {
+                TransactionTypeFilter.ALL -> true
+                TransactionTypeFilter.DEBIT -> m.transactionType == TransactionType.DEBIT
+                TransactionTypeFilter.CREDIT -> m.transactionType == TransactionType.CREDIT
+                TransactionTypeFilter.REFUND -> m.transactionType == TransactionType.REFUND
+            }
+            val bucketOk = bucketFilter == null || (m.spendBucket ?: SpendBucket.OTHER) == bucketFilter
+            typeOk && bucketOk
+        }
+
+        val items = displayTx.take(60).map { m ->
             TransactionItem(
                 messageId = m.id,
+                threadKey = m.threadKey,
                 sender = m.displaySender,
                 merchant = m.merchant ?: m.displaySender,
                 amount = m.amount ?: 0.0,
@@ -164,6 +219,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 type = m.transactionType ?: TransactionType.DEBIT,
                 bucket = m.spendBucket ?: SpendBucket.OTHER,
                 accountLast4 = m.accountLast4,
+                upiRef = m.upiRef,
                 timestamp = m.timestamp,
                 snippet = m.body
             )
@@ -173,25 +229,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             totalDebit = debits.sumOf { it.amount ?: 0.0 },
             totalCredit = credits.sumOf { it.amount ?: 0.0 },
             totalRefund = refunds.sumOf { it.amount ?: 0.0 },
-            transactionCount = txMsgs.size,
+            transactionCount = accountScoped.size,
+            duplicatesMerged = deduped.duplicatesMerged,
+            availableAccounts = availableAccounts,
             byBucket = byBucket.entries.sortedByDescending { it.value }.associate { it.key to it.value },
             topMerchants = byMerchant.entries.sortedByDescending { it.value }.take(5).map { it.key to it.value },
             recentTransactions = items,
-            currency = txMsgs.firstOrNull()?.currency ?: "INR"
+            currency = accountScoped.firstOrNull()?.currency ?: "INR"
         )
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
-        FinanceSummary(0.0, 0.0, 0.0, 0, emptyMap(), emptyList(), emptyList())
+        FinanceSummary(0.0, 0.0, 0.0, 0, 0, emptyList(), emptyMap(), emptyList(), emptyList())
     )
 
-    val orders: StateFlow<List<SmsMessageEntity>> = combine(allMessages) { (msgs) ->
-        msgs.filter { it.category == SmsCategory.SHOPPING || it.deliveryStatus != null }
+    val orders: StateFlow<List<SmsMessageEntity>> = combine(allMessages, ordersTimeRange) { msgs, range ->
+        val startTs = range.startTimestamp()
+        msgs.filter {
+            (it.category == SmsCategory.SHOPPING || it.deliveryStatus != null) &&
+                (startTs == 0L || it.timestamp >= startTs)
+        }.distinctBy { it.systemSmsId ?: it.id }
             .sortedByDescending { it.timestamp }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val reminders: StateFlow<List<SmsMessageEntity>> = combine(allMessages) { (msgs) ->
-        msgs.filter { (it.category == SmsCategory.REMINDER || it.reminderType != null) && it.category != SmsCategory.SHOPPING && it.deliveryStatus == null }
+    val reminders: StateFlow<List<SmsMessageEntity>> = combine(allMessages, remindersTimeRange) { msgs, range ->
+        val startTs = range.startTimestamp()
+        msgs.filter {
+            (it.category == SmsCategory.REMINDER || it.reminderType != null) &&
+                it.category != SmsCategory.SHOPPING &&
+                it.deliveryStatus == null &&
+                (startTs == 0L || it.timestamp >= startTs)
+        }.distinctBy { it.systemSmsId ?: it.id }
             .sortedWith(compareBy<SmsMessageEntity> { it.reminderDone }.thenByDescending { it.timestamp })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -221,15 +289,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             hydrateAiFeedback()
-            if (prefs.senderFixVersion.first() < 2) {
+            if (prefs.senderFixVersion.first() < 3) {
+                val removedDupes = dao.deleteDuplicateSystemSmsRows()
                 val fixed = SmsSystemSync.repairSyncedMessages(app, dao, aiEngine)
-                prefs.setSenderFixVersion(2)
-                if (fixed > 0) {
-                    emitToast("Updated sender names for $fixed messages")
+                prefs.setSenderFixVersion(3)
+                if (removedDupes > 0 || fixed > 0) {
+                    emitToast("Cleaned $removedDupes duplicate row(s) & refreshed $fixed messages")
                 }
             }
             refreshPermissionAndAutoSync()
         }
+    }
+
+    fun setFinanceTimeRange(range: TimeRangeFilter) {
+        _financeTimeRange.value = range
+    }
+
+    fun setFinanceTypeFilter(filter: TransactionTypeFilter) {
+        _financeTypeFilter.value = filter
+    }
+
+    fun setFinanceAccountFilter(account: String?) {
+        _financeAccountFilter.value = if (_financeAccountFilter.value == account) null else account
+    }
+
+    fun setFinanceBucketFilter(bucket: SpendBucket?) {
+        _financeBucketFilter.value = if (_financeBucketFilter.value == bucket) null else bucket
+    }
+
+    fun setOrdersTimeRange(range: TimeRangeFilter) {
+        _ordersTimeRange.value = range
+    }
+
+    fun setRemindersTimeRange(range: TimeRangeFilter) {
+        _remindersTimeRange.value = range
     }
 
     fun refreshPermissionAndAutoSync() {
