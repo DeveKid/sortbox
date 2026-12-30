@@ -1,0 +1,15 @@
+Sortbox is a clean, lightweight, open-source Android SMS organizer designed as a private replacement for Microsoft SMS Organizer.
+
+Key features:
+- No account or sign-in required. No android.permission.INTERNET permission.
+- Automatic on-device sorting into Personal, Finance, OTP, Orders, Bills & Travel, Promos, and Spam.
+- Dedicated Orders & Deliveries tab tracking shipments, couriers (Delhivery, Ekart, BlueDart, Shadowfax, etc.), AWB/order IDs, and doorstep delivery OTPs with one-tap copy.
+- Instant OTP copy button in the notification shade and inbox hero card.
+- Offline Finance dashboard summarizing debits, credits, refunds, spending categories, and top merchants.
+- Upcoming Bills, Flight/Train PNR, and Appointment reminders.
+- On-device Scam Guard flagging phishing links, KYC expiry scams, and unknown bank impersonators.
+- Ask Your Inbox: instant natural-language queries computed locally.
+- Self-learning classifier: move any sender to a new category and Sortbox learns your preference locally.
+- Scheduled auto-cleanup for expired OTPs, promotional clutter, and spam.
+- Light, Dark, AMOLED Black, and Material You themes.
+- Local JSON backup and restore via Storage Access Framework.

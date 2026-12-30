@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "priors": {
+    "PERSONAL": 0.21,
+    "TRANSACTION": 0.23,
+    "OTP": 0.13,
+    "SHOPPING": 0.13,
+    "REMINDER": 0.10,
+    "PROMOTION": 0.13,
+    "SPAM": 0.07
+  },
+  "weights": {
+    "PERSONAL": {
+      "hey": 2.4, "hi": 1.6, "hello": 1.4, "bro": 2.6, "mom": 2.6, "dad": 2.6,
+      "lunch": 2.4, "dinner": 2.5, "coffee": 2.2, "call": 1.4, "home": 1.8,
+      "tomorrow": 1.1, "tonight": 2.1, "reach": 1.8, "reaching": 2.0, "waiting": 2.0,
+      "thanks": 1.7, "ok": 1.8, "okay": 1.9, "sure": 1.9, "meet": 2.1, "meeting": 1.4,
+      "sorry": 2.0, "happy": 1.8, "birthday": 2.3, "pickup": 2.0, "traffic": 2.1,
+      "__is_contact__": 3.4, "__is_mobile_sender__": 1.8, "__short_msg__": 1.2
+    },
+    "TRANSACTION": {
+      "debited": 3.8, "credited": 3.7, "spent": 3.4, "withdrawn": 3.5, "deposited": 3.3,
+      "refund": 3.1, "upi": 3.2, "imps": 3.1, "neft": 3.1, "rtgs": 3.0, "avl": 2.8,
+      "bal": 2.5, "balance": 2.6, "account": 2.1, "card": 2.1, "ending": 2.2,
+      "transaction": 2.9, "txn": 3.2, "purchase": 2.5, "transferred": 3.1, "received": 2.2,
+      "salary": 2.8, "autopay": 2.6, "merchant": 2.4, "ref": 1.6, "declined": 3.0,
+      "failed": 2.2, "cashback": 1.7, "hdfc": 1.6, "icici": 1.6, "sbi": 1.6, "axis": 1.6,
+      "__has_amount__": 3.1, "__has_account__": 2.8, "__has_upi_ref__": 2.9, "__has_tx_type__": 3.2
+    },
+    "OTP": {
+      "otp": 4.6, "one": 1.2, "password": 2.8, "verification": 3.2, "verify": 2.1,
+      "code": 2.5, "passcode": 3.4, "secret": 2.8, "login": 2.7, "signin": 2.6,
+      "valid": 2.4, "minutes": 2.5, "mins": 2.4, "expire": 2.0, "expires": 2.0,
+      "share": 1.9, "never": 1.6, "confidential": 2.8, "mpin": 3.5, "cvv": 2.6,
+      "__has_otp__": 5.2
+    },
+    "SHOPPING": {
+      "order": 3.0, "shipped": 3.8, "dispatched": 3.8, "delivered": 3.7, "delivery": 3.5,
+      "arriving": 3.4, "parcel": 3.6, "package": 3.5, "shipment": 3.7, "courier": 3.6,
+      "awb": 4.2, "tracking": 3.6, "transit": 3.4, "out": 1.2, "doorstep": 3.3,
+      "delhivery": 3.8, "bluedart": 3.8, "ekart": 3.8, "shadowfax": 3.8, "xpressbees": 3.8,
+      "shiprocket": 3.7, "dtdc": 3.6, "ecom": 2.6, "amazon": 2.1, "flipkart": 2.4,
+      "myntra": 2.2, "meesho": 2.5, "ajio": 2.3, "nykaa": 2.3, "blinkit": 2.0,
+      "return": 2.6, "exchange": 2.6, "pickup": 2.6, "delayed": 3.0, "rescheduled": 2.8,
+      "__has_delivery_status__": 4.4, "__has_tracking_ref__": 3.2
+    },
+    "REMINDER": {
+      "due": 3.3, "bill": 2.9, "pnr": 4.0, "flight": 3.8, "train": 3.6, "irctc": 3.5,
+      "boarding": 3.6, "terminal": 3.1, "gate": 2.4, "departs": 3.6, "departure": 3.4,
+      "seat": 2.8, "coach": 3.2, "berth": 3.2, "delivery": 3.1, "arriving": 3.0,
+      "shipment": 2.9, "package": 2.6, "tracking": 2.5, "appointment": 3.6, "reminder": 3.5,
+      "renewal": 3.0, "statement": 2.4, "scheduled": 2.6, "recharge": 2.2, "plan": 1.8,
+      "policy": 2.3, "emi": 2.8, "minimum": 2.3, "total": 1.5, "bescom": 2.8,
+      "__has_pnr__": 3.6, "__has_due_date__": 3.2, "__has_reminder_type__": 3.4
+    },
+    "PROMOTION": {
+      "sale": 3.3, "off": 2.8, "discount": 3.2, "flat": 3.1, "offer": 3.0, "offers": 2.9,
+      "deal": 2.9, "deals": 2.9, "hurry": 3.1, "limited": 2.6, "exclusive": 2.7,
+      "shop": 2.5, "coupon": 3.1, "promo": 3.2, "voucher": 2.9, "cashback": 2.4,
+      "buy": 2.2, "save": 2.4, "festival": 2.5, "weekend": 2.1, "free": 2.0,
+      "order": 1.4, "use": 1.4, "unlock": 2.4, "unsubscribe": 3.2, "stop": 1.2,
+      "t&c": 2.8, "tc": 2.0, "apply": 1.8, "ending": 1.2, "tonight": 1.0,
+      "__has_url__": 1.8, "__dlt_promo_suffix__": 3.8, "__has_percent__": 2.9
+    },
+    "SPAM": {
+      "lottery": 4.4, "winner": 4.1, "won": 3.4, "prize": 3.8, "lucky": 3.6,
+      "kyc": 3.8, "blocked": 3.7, "suspended": 3.5, "disconnected": 4.0, "urgent": 2.8,
+      "immediately": 2.9, "click": 2.7, "loan": 2.9, "approved": 2.4, "instant": 2.2,
+      "earn": 2.8, "income": 2.8, "jackpot": 4.0, "casino": 3.9, "betting": 3.8,
+      "rummy": 3.5, "claim": 3.1, "pan": 2.2, "apk": 3.4, "reward": 2.1,
+      "__has_short_url__": 3.6, "__scam_flag__": 4.5, "__exclaim_heavy__": 2.2
+    }
+  }
+}

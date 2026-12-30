@@ -1,0 +1,169 @@
+package com.sortbox.sms.data.model
+
+enum class SmsCategory(val displayName: String, val shortLabel: String) {
+    PERSONAL("Personal", "Personal"),
+    TRANSACTION("Transactions", "Finance"),
+    OTP("OTPs", "OTP"),
+    SHOPPING("Shopping & Deliveries", "Orders"),
+    REMINDER("Reminders", "Bills & Travel"),
+    PROMOTION("Promotions", "Promos"),
+    SPAM("Spam", "Spam")
+}
+
+enum class DeliveryStatus(val label: String) {
+    ORDER_PLACED("Ordered"),
+    SHIPPED("Shipped"),
+    OUT_FOR_DELIVERY("Out for delivery"),
+    DELIVERED("Delivered"),
+    DELAYED("Delayed"),
+    RETURNED("Return / Exchange")
+}
+
+enum class TransactionType {
+    DEBIT, CREDIT, REFUND, BILL_DUE, FAILED
+}
+
+enum class SpendBucket(val label: String) {
+    FOOD("Food & Dining"),
+    TRAVEL("Travel & Fuel"),
+    SHOPPING("Shopping"),
+    BILLS("Bills & Utilities"),
+    TRANSFERS("Transfers & UPI"),
+    GROCERIES("Groceries"),
+    SUBSCRIPTIONS("Subscriptions"),
+    INCOME("Income & Refunds"),
+    OTHER("Other")
+}
+
+enum class ReminderType(val label: String) {
+    BILL("Bill Due"),
+    FLIGHT("Flight"),
+    TRAIN("Train"),
+    DELIVERY("Delivery"),
+    APPOINTMENT("Appointment"),
+    GENERAL("Reminder")
+}
+
+enum class ThemeMode(val label: String) {
+    SYSTEM("System"),
+    LIGHT("Light"),
+    DARK("Dark"),
+    AMOLED("AMOLED Black")
+}
+
+data class ExtractedEntities(
+    val otpCode: String? = null,
+    val amount: Double? = null,
+    val currency: String = "INR",
+    val transactionType: TransactionType? = null,
+    val accountLast4: String? = null,
+    val merchant: String? = null,
+    val spendBucket: SpendBucket? = null,
+    val upiRef: String? = null,
+    val balance: Double? = null,
+    val pnrOrRef: String? = null,
+    val dueDateLabel: String? = null,
+    val reminderType: ReminderType? = null,
+    val deliveryStatus: DeliveryStatus? = null,
+    val urls: List<String> = emptyList(),
+    val dltHeader: String? = null,
+    val isPromotionalDltSuffix: Boolean = false
+)
+
+data class FeatureContribution(
+    val feature: String,
+    val weight: Double
+)
+
+data class ScamAssessment(
+    val score: Int, // 0..100
+    val isSuspicious: Boolean,
+    val reasons: List<String> = emptyList()
+)
+
+data class AiClassification(
+    val category: SmsCategory,
+    val confidence: Float, // 0..1
+    val probabilities: Map<SmsCategory, Float>,
+    val entities: ExtractedEntities,
+    val scam: ScamAssessment,
+    val topReasons: List<String>,
+    val usedUserOverride: Boolean = false,
+    val modelTier: String = "Tier 1+2 Local Hybrid"
+)
+
+data class SenderFeedback(
+    val senderKey: String,
+    val preferredCategory: SmsCategory,
+    val count: Int = 1
+)
+
+data class TokenFeedback(
+    val token: String,
+    val category: SmsCategory,
+    val delta: Float
+)
+
+data class ThreadSummary(
+    val threadKey: String,
+    val sender: String,
+    val displaySender: String,
+    val lastMessage: String,
+    val lastTimestamp: Long,
+    val unreadCount: Int,
+    val messageCount: Int,
+    val category: SmsCategory,
+    val lastConfidence: Float,
+    val lastOtpCode: String?,
+    val lastOtpTimestamp: Long?,
+    val lastAmount: Double?,
+    val lastCurrency: String,
+    val lastTransactionType: TransactionType?,
+    val lastReminderType: ReminderType?,
+    val lastDueDate: String?,
+    val lastDeliveryStatus: DeliveryStatus? = null,
+    val lastTrackingRef: String? = null,
+    val maxSpamScore: Int,
+    val isPinned: Boolean = false,
+    val isMuted: Boolean = false,
+    val userOverridden: Boolean = false
+)
+
+data class FinanceSummary(
+    val totalDebit: Double,
+    val totalCredit: Double,
+    val totalRefund: Double,
+    val transactionCount: Int,
+    val byBucket: Map<SpendBucket, Double>,
+    val topMerchants: List<Pair<String, Double>>,
+    val recentTransactions: List<TransactionItem>,
+    val currency: String = "INR"
+)
+
+data class TransactionItem(
+    val messageId: Long,
+    val sender: String,
+    val merchant: String,
+    val amount: Double,
+    val currency: String,
+    val type: TransactionType,
+    val bucket: SpendBucket,
+    val accountLast4: String?,
+    val timestamp: Long,
+    val snippet: String
+)
+
+data class QueryAnswer(
+    val headline: String,
+    val detail: String,
+    val matchedMessageIds: List<Long>,
+    val highlightedValue: String? = null,
+    val chips: List<String> = emptyList()
+)
+
+data class AutoCleanupRules(
+    val deleteOtpAfterHours: Int = 24,
+    val deletePromoAfterDays: Int = 30,
+    val deleteSpamAfterDays: Int = 7,
+    val enabled: Boolean = false
+)

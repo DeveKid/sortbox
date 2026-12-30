@@ -1,0 +1,174 @@
+package com.sortbox.sms.data.sms
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.ContactsContract
+import android.provider.Telephony
+import android.telephony.SmsManager
+import androidx.core.content.ContextCompat
+import com.sortbox.sms.ai.EntityExtractor
+import com.sortbox.sms.ai.SmsAiEngine
+import com.sortbox.sms.data.db.SmsDao
+import com.sortbox.sms.data.db.SmsMessageEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Syncs SMS messages directly from Android's Telephony.Sms ContentProvider
+ * and classifies them on-device. Works with zero network access.
+ */
+object SmsSystemSync {
+
+    fun hasReadSmsPermission(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
+
+    fun hasSendSmsPermission(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
+
+    suspend fun syncFromDevice(
+        context: Context,
+        dao: SmsDao,
+        aiEngine: SmsAiEngine,
+        maxMessages: Int = 500
+    ): Int = withContext(Dispatchers.IO) {
+        if (!hasReadSmsPermission(context)) return@withContext 0
+
+        val existingIds = dao.getSyncedSystemIds().toHashSet()
+        val contactsMap = loadContactMap(context)
+
+        val projection = arrayOf(
+            Telephony.Sms._ID,
+            Telephony.Sms.ADDRESS,
+            Telephony.Sms.BODY,
+            Telephony.Sms.DATE,
+            Telephony.Sms.TYPE,
+            Telephony.Sms.READ
+        )
+
+        val imported = mutableListOf<SmsMessageEntity>()
+        context.contentResolver.query(
+            Telephony.Sms.CONTENT_URI,
+            projection,
+            null,
+            null,
+            "${Telephony.Sms.DATE} DESC"
+        )?.use { cursor ->
+            val idCol = cursor.getColumnIndexOrThrow(Telephony.Sms._ID)
+            val addrCol = cursor.getColumnIndexOrThrow(Telephony.Sms.ADDRESS)
+            val bodyCol = cursor.getColumnIndexOrThrow(Telephony.Sms.BODY)
+            val dateCol = cursor.getColumnIndexOrThrow(Telephony.Sms.DATE)
+            val typeCol = cursor.getColumnIndexOrThrow(Telephony.Sms.TYPE)
+            val readCol = cursor.getColumnIndexOrThrow(Telephony.Sms.READ)
+
+            var count = 0
+            while (cursor.moveToNext() && count < maxMessages) {
+                val sysId = cursor.getLong(idCol)
+                if (sysId in existingIds) continue
+
+                val sender = cursor.getString(addrCol) ?: continue
+                val body = cursor.getString(bodyCol) ?: continue
+                val date = cursor.getLong(dateCol)
+                val type = cursor.getInt(typeCol)
+                val isRead = cursor.getInt(readCol) == 1
+                val isOutgoing = type == Telephony.Sms.MESSAGE_TYPE_SENT || type == Telephony.Sms.MESSAGE_TYPE_OUTBOX
+
+                val normalizedPhone = normalizePhone(sender)
+                val contactName = contactsMap[normalizedPhone]
+                val isContact = contactName != null
+                val displaySender = contactName ?: EntityExtractor.cleanSenderDisplay(sender)
+                val threadKey = aiEngine.normalizeSenderKey(sender)
+
+                val result = aiEngine.classify(sender = sender, body = body, isContact = isContact)
+                imported += SmsMessageEntity(
+                    systemSmsId = sysId,
+                    threadKey = threadKey,
+                    sender = sender,
+                    displaySender = displaySender,
+                    body = body,
+                    timestamp = date,
+                    isOutgoing = isOutgoing,
+                    isRead = isRead || isOutgoing,
+                    isDemo = false,
+                    category = result.category,
+                    confidence = result.confidence,
+                    topReasonsJoined = result.topReasons.joinToString("||"),
+                    otpCode = result.entities.otpCode,
+                    amount = result.entities.amount,
+                    currency = result.entities.currency,
+                    transactionType = result.entities.transactionType,
+                    accountLast4 = result.entities.accountLast4,
+                    merchant = result.entities.merchant,
+                    spendBucket = result.entities.spendBucket,
+                    upiRef = result.entities.upiRef,
+                    balance = result.entities.balance,
+                    pnrOrRef = result.entities.pnrOrRef,
+                    dueDateLabel = result.entities.dueDateLabel,
+                    reminderType = result.entities.reminderType,
+                    deliveryStatus = result.entities.deliveryStatus,
+                    spamScore = result.scam.score,
+                    spamReasonsJoined = result.scam.reasons.joinToString("||"),
+                    userOverridden = result.usedUserOverride
+                )
+                count++
+            }
+        }
+
+        if (imported.isNotEmpty()) {
+            // Once real messages arrive, remove demo seed records so inbox is authentic
+            dao.deleteDemoMessages()
+            dao.insertMessages(imported)
+        }
+        imported.size
+    }
+
+    fun sendSms(context: Context, destination: String, text: String): Boolean {
+        if (!hasSendSmsPermission(context) || text.isBlank()) return false
+        return runCatching {
+            val manager = context.getSystemService(SmsManager::class.java)
+                ?: @Suppress("DEPRECATION") SmsManager.getDefault()
+            val parts = manager.divideMessage(text)
+            if (parts.size > 1) {
+                manager.sendMultipartTextMessage(destination, null, parts, null, null)
+            } else {
+                manager.sendTextMessage(destination, null, text, null, null)
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun loadContactMap(context: Context): Map<String, String> {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            return emptyMap()
+        }
+        val map = mutableMapOf<String, String>()
+        runCatching {
+            val uri: Uri = ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+            context.contentResolver.query(
+                uri,
+                arrayOf(
+                    ContactsContract.CommonDataKinds.Phone.NUMBER,
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME
+                ),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                val numIdx = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                val nameIdx = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                while (cursor.moveToNext()) {
+                    val number = cursor.getString(numIdx) ?: continue
+                    val name = cursor.getString(nameIdx) ?: continue
+                    map[normalizePhone(number)] = name
+                }
+            }
+        }
+        return map
+    }
+
+    private fun normalizePhone(raw: String): String {
+        val digits = raw.filter { it.isDigit() }
+        return if (digits.length > 10) digits.takeLast(10) else digits
+    }
+}

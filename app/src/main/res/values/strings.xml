@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Sortbox</string>
+    <string name="app_tagline">Offline Smart SMS</string>
+    <string name="notification_channel_otp">Instant OTP Alerts</string>
+    <string name="notification_channel_general">Messages &amp; Reminders</string>
+    <string name="action_copy_otp">Copy OTP</string>
+    <string name="action_mark_read">Mark read</string>
+</resources>

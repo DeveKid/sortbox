@@ -1,0 +1,6 @@
+Initial release of Sortbox:
+- Smart on-device SMS sorting (Personal, Finance, OTP, Orders, Reminders, Promos, Spam)
+- Dedicated Orders & Deliveries tab with tracking ID and doorstep OTP copy
+- Finance spend summary, Reminders, Scam Guard, and scheduled auto-cleanup
+- Ask Your Inbox natural-language search and Light / Dark / AMOLED themes
+- Zero sign-in and no INTERNET permission
