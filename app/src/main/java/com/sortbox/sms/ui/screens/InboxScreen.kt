@@ -75,12 +75,20 @@ fun InboxScreen(
     latestOtp: SmsMessageEntity?,
     searchQuery: String,
     isDemoMode: Boolean,
+    hasSmsPermission: Boolean,
+    isSyncing: Boolean,
     onSelectCategory: (SmsCategory?) -> Unit,
     onSearchChange: (String) -> Unit,
     onOpenThread: (String) -> Unit,
     onCopyOtp: (String) -> Unit,
     onOpenAskAi: () -> Unit,
     onOpenSettings: () -> Unit,
+    onRequestSmsPermission: () -> Unit,
+    onRequestDefaultSmsRole: () -> Unit,
+    onOpenAppSettings: () -> Unit,
+    onSyncNow: () -> Unit,
+    onLoadDemo: () -> Unit,
+    onClearDemo: () -> Unit,
     onSimulateSms: (sender: String, body: String) -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
@@ -125,9 +133,15 @@ fun InboxScreen(
                                 color = MaterialTheme.colorScheme.onBackground
                             )
                         }
-                        if (isDemoMode) {
+                        if (isSyncing) {
                             Text(
-                                text = "Interactive offline demo inbox · zero sign-in",
+                                text = "Reading & sorting your SMS locally…",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        } else if (isDemoMode) {
+                            Text(
+                                text = "Showing sample messages",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -159,6 +173,24 @@ fun InboxScreen(
                             )
                         }
                     }
+                }
+            }
+
+            // Connect real SMS card when permission isn't granted OR sample messages are showing
+            if (!hasSmsPermission || isDemoMode) {
+                item {
+                    ConnectSmsCard(
+                        hasPermission = hasSmsPermission,
+                        isDemoMode = isDemoMode,
+                        isEmpty = threads.isEmpty(),
+                        isSyncing = isSyncing,
+                        onAllowPermission = onRequestSmsPermission,
+                        onSetDefaultRole = onRequestDefaultSmsRole,
+                        onOpenAppSettings = onOpenAppSettings,
+                        onSyncNow = onSyncNow,
+                        onLoadDemo = onLoadDemo,
+                        onClearDemo = onClearDemo
+                    )
                 }
             }
 
@@ -617,3 +649,103 @@ private fun SimulateSmsDialog(
         }
     )
 }
+
+@Composable
+private fun ConnectSmsCard(
+    hasPermission: Boolean,
+    isDemoMode: Boolean,
+    isEmpty: Boolean,
+    isSyncing: Boolean,
+    onAllowPermission: () -> Unit,
+    onSetDefaultRole: () -> Unit,
+    onOpenAppSettings: () -> Unit,
+    onSyncNow: () -> Unit,
+    onLoadDemo: () -> Unit,
+    onClearDemo: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(20.dp)),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = when {
+                    !hasPermission -> "Connect your real SMS inbox"
+                    isDemoMode -> "Ready to load your messages"
+                    else -> "Syncing messages"
+                },
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = when {
+                    !hasPermission -> "Sortbox needs SMS permission to read and organize your messages on-device. If Android restricts a sideloaded app, tap \"Set Default App\" or allow it in App Settings."
+                    isDemoMode -> "Sample messages are currently displayed. Tap below to replace them with your real SMS inbox."
+                    else -> "Importing and sorting your SMS locally…"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (!hasPermission) {
+                    Button(
+                        onClick = onAllowPermission,
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Allow SMS Access", style = MaterialTheme.typography.labelLarge)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        onClick = onSetDefaultRole,
+                        modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                    ) {
+                        Text(
+                            text = "Set Default App",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
+                    }
+                } else {
+                    Button(
+                        onClick = onSyncNow,
+                        enabled = !isSyncing,
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(if (isSyncing) "Syncing…" else "Sync Real SMS", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (!hasPermission) {
+                    TextButton(onClick = onOpenAppSettings) {
+                        Text("App Settings", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                if (isEmpty && !isDemoMode) {
+                    TextButton(onClick = onLoadDemo) {
+                        Text("Try sample inbox", style = MaterialTheme.typography.labelMedium)
+                    }
+                } else if (isDemoMode) {
+                    TextButton(onClick = onClearDemo) {
+                        Text("Clear sample messages", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+    }
+}
+

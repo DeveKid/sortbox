@@ -21,6 +21,16 @@ import kotlinx.coroutines.withContext
  */
 object SmsSystemSync {
 
+    fun requiredPermissions(): Array<String> = buildList {
+        add(Manifest.permission.READ_SMS)
+        add(Manifest.permission.RECEIVE_SMS)
+        add(Manifest.permission.SEND_SMS)
+        add(Manifest.permission.READ_CONTACTS)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }.toTypedArray()
+
     fun hasReadSmsPermission(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
 
@@ -31,9 +41,9 @@ object SmsSystemSync {
         context: Context,
         dao: SmsDao,
         aiEngine: SmsAiEngine,
-        maxMessages: Int = 500
+        maxMessages: Int = 1500
     ): Int = withContext(Dispatchers.IO) {
-        if (!hasReadSmsPermission(context)) return@withContext 0
+        if (!hasReadSmsPermission(context)) return@withContext -1
 
         val existingIds = dao.getSyncedSystemIds().toHashSet()
         val contactsMap = loadContactMap(context)
@@ -48,71 +58,75 @@ object SmsSystemSync {
         )
 
         val imported = mutableListOf<SmsMessageEntity>()
-        context.contentResolver.query(
-            Telephony.Sms.CONTENT_URI,
-            projection,
-            null,
-            null,
-            "${Telephony.Sms.DATE} DESC"
-        )?.use { cursor ->
-            val idCol = cursor.getColumnIndexOrThrow(Telephony.Sms._ID)
-            val addrCol = cursor.getColumnIndexOrThrow(Telephony.Sms.ADDRESS)
-            val bodyCol = cursor.getColumnIndexOrThrow(Telephony.Sms.BODY)
-            val dateCol = cursor.getColumnIndexOrThrow(Telephony.Sms.DATE)
-            val typeCol = cursor.getColumnIndexOrThrow(Telephony.Sms.TYPE)
-            val readCol = cursor.getColumnIndexOrThrow(Telephony.Sms.READ)
+        try {
+            context.contentResolver.query(
+                Telephony.Sms.CONTENT_URI,
+                projection,
+                null,
+                null,
+                "${Telephony.Sms.DATE} DESC"
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(Telephony.Sms._ID)
+                val addrCol = cursor.getColumnIndexOrThrow(Telephony.Sms.ADDRESS)
+                val bodyCol = cursor.getColumnIndexOrThrow(Telephony.Sms.BODY)
+                val dateCol = cursor.getColumnIndexOrThrow(Telephony.Sms.DATE)
+                val typeCol = cursor.getColumnIndexOrThrow(Telephony.Sms.TYPE)
+                val readCol = cursor.getColumnIndexOrThrow(Telephony.Sms.READ)
 
-            var count = 0
-            while (cursor.moveToNext() && count < maxMessages) {
-                val sysId = cursor.getLong(idCol)
-                if (sysId in existingIds) continue
+                var count = 0
+                while (cursor.moveToNext() && count < maxMessages) {
+                    val sysId = cursor.getLong(idCol)
+                    if (sysId in existingIds) continue
 
-                val sender = cursor.getString(addrCol) ?: continue
-                val body = cursor.getString(bodyCol) ?: continue
-                val date = cursor.getLong(dateCol)
-                val type = cursor.getInt(typeCol)
-                val isRead = cursor.getInt(readCol) == 1
-                val isOutgoing = type == Telephony.Sms.MESSAGE_TYPE_SENT || type == Telephony.Sms.MESSAGE_TYPE_OUTBOX
+                    val sender = cursor.getString(addrCol) ?: continue
+                    val body = cursor.getString(bodyCol) ?: continue
+                    val date = cursor.getLong(dateCol)
+                    val type = cursor.getInt(typeCol)
+                    val isRead = cursor.getInt(readCol) == 1
+                    val isOutgoing = type == Telephony.Sms.MESSAGE_TYPE_SENT || type == Telephony.Sms.MESSAGE_TYPE_OUTBOX
 
-                val normalizedPhone = normalizePhone(sender)
-                val contactName = contactsMap[normalizedPhone]
-                val isContact = contactName != null
-                val displaySender = contactName ?: EntityExtractor.cleanSenderDisplay(sender)
-                val threadKey = aiEngine.normalizeSenderKey(sender)
+                    val normalizedPhone = normalizePhone(sender)
+                    val contactName = contactsMap[normalizedPhone]
+                    val isContact = contactName != null
+                    val displaySender = contactName ?: EntityExtractor.cleanSenderDisplay(sender)
+                    val threadKey = aiEngine.normalizeSenderKey(sender)
 
-                val result = aiEngine.classify(sender = sender, body = body, isContact = isContact)
-                imported += SmsMessageEntity(
-                    systemSmsId = sysId,
-                    threadKey = threadKey,
-                    sender = sender,
-                    displaySender = displaySender,
-                    body = body,
-                    timestamp = date,
-                    isOutgoing = isOutgoing,
-                    isRead = isRead || isOutgoing,
-                    isDemo = false,
-                    category = result.category,
-                    confidence = result.confidence,
-                    topReasonsJoined = result.topReasons.joinToString("||"),
-                    otpCode = result.entities.otpCode,
-                    amount = result.entities.amount,
-                    currency = result.entities.currency,
-                    transactionType = result.entities.transactionType,
-                    accountLast4 = result.entities.accountLast4,
-                    merchant = result.entities.merchant,
-                    spendBucket = result.entities.spendBucket,
-                    upiRef = result.entities.upiRef,
-                    balance = result.entities.balance,
-                    pnrOrRef = result.entities.pnrOrRef,
-                    dueDateLabel = result.entities.dueDateLabel,
-                    reminderType = result.entities.reminderType,
-                    deliveryStatus = result.entities.deliveryStatus,
-                    spamScore = result.scam.score,
-                    spamReasonsJoined = result.scam.reasons.joinToString("||"),
-                    userOverridden = result.usedUserOverride
-                )
-                count++
+                    val result = aiEngine.classify(sender = sender, body = body, isContact = isContact)
+                    imported += SmsMessageEntity(
+                        systemSmsId = sysId,
+                        threadKey = threadKey,
+                        sender = sender,
+                        displaySender = displaySender,
+                        body = body,
+                        timestamp = date,
+                        isOutgoing = isOutgoing,
+                        isRead = isRead || isOutgoing,
+                        isDemo = false,
+                        category = result.category,
+                        confidence = result.confidence,
+                        topReasonsJoined = result.topReasons.joinToString("||"),
+                        otpCode = result.entities.otpCode,
+                        amount = result.entities.amount,
+                        currency = result.entities.currency,
+                        transactionType = result.entities.transactionType,
+                        accountLast4 = result.entities.accountLast4,
+                        merchant = result.entities.merchant,
+                        spendBucket = result.entities.spendBucket,
+                        upiRef = result.entities.upiRef,
+                        balance = result.entities.balance,
+                        pnrOrRef = result.entities.pnrOrRef,
+                        dueDateLabel = result.entities.dueDateLabel,
+                        reminderType = result.entities.reminderType,
+                        deliveryStatus = result.entities.deliveryStatus,
+                        spamScore = result.scam.score,
+                        spamReasonsJoined = result.scam.reasons.joinToString("||"),
+                        userOverridden = result.usedUserOverride
+                    )
+                    count++
+                }
             }
+        } catch (_: SecurityException) {
+            return@withContext -1
         }
 
         if (imported.isNotEmpty()) {

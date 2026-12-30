@@ -60,6 +60,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _threadSummary = MutableStateFlow<String?>(null)
     val threadSummary: StateFlow<String?> = _threadSummary.asStateFlow()
 
+    private val _hasSmsPermission = MutableStateFlow(SmsSystemSync.hasReadSmsPermission(application))
+    val hasSmsPermission: StateFlow<Boolean> = _hasSmsPermission.asStateFlow()
+
+    private val _isSyncing = MutableStateFlow(false)
+    val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
+
     val themeMode: StateFlow<ThemeMode> = prefs.themeMode
         .stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.DARK)
 
@@ -214,14 +220,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             hydrateAiFeedback()
-            if (dao.countMessages() == 0) {
-                if (SmsSystemSync.hasReadSmsPermission(app)) {
-                    val synced = SmsSystemSync.syncFromDevice(app, dao, aiEngine)
-                    if (synced == 0) seedDemo()
-                } else {
-                    seedDemo()
+            refreshPermissionAndAutoSync()
+        }
+    }
+
+    fun refreshPermissionAndAutoSync() {
+        val granted = SmsSystemSync.hasReadSmsPermission(app)
+        _hasSmsPermission.value = granted
+        if (granted) {
+            viewModelScope.launch {
+                val hasReal = dao.getSyncedSystemIds().isNotEmpty()
+                val hasDemo = dao.countDemoMessages() > 0
+                if (!hasReal || hasDemo) {
+                    syncDeviceSms(silentIfZero = hasReal)
                 }
             }
+        }
+    }
+
+    fun clearDemoMessages() {
+        viewModelScope.launch {
+            dao.deleteDemoMessages()
+            emitToast("Cleared sample messages")
         }
     }
 
@@ -391,10 +411,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun syncDeviceSms() {
+    fun syncDeviceSms(silentIfZero: Boolean = false) {
+        val granted = SmsSystemSync.hasReadSmsPermission(app)
+        _hasSmsPermission.value = granted
+        if (!granted) {
+            emitToast("SMS permission needed — tap Allow SMS Access")
+            return
+        }
         viewModelScope.launch {
-            val count = SmsSystemSync.syncFromDevice(app, dao, aiEngine)
-            emitToast(if (count > 0) "Synced & sorted $count SMS offline" else "Inbox is up to date")
+            _isSyncing.value = true
+            try {
+                val count = SmsSystemSync.syncFromDevice(app, dao, aiEngine)
+                when {
+                    count < 0 -> emitToast("SMS permission blocked — enable in App Settings")
+                    count > 0 -> emitToast("Synced & sorted $count SMS")
+                    !silentIfZero -> emitToast("Inbox is up to date")
+                }
+            } finally {
+                _isSyncing.value = false
+            }
+        }
+    }
+
+    fun onPermissionResult(granted: Boolean) {
+        _hasSmsPermission.value = granted
+        if (granted) {
+            syncDeviceSms(silentIfZero = false)
+        } else {
+            emitToast("Allow SMS access (or set as Default SMS App) to view your messages")
+        }
+    }
+
+    fun loadDemoInbox() {
+        viewModelScope.launch {
+            dao.deleteDemoMessages()
+            seedDemo()
+            emitToast("Loaded sample inbox")
         }
     }
 

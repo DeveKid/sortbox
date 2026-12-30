@@ -1,0 +1,5 @@
+- Removed silent dummy message seeding on first launch
+- Added one-tap SMS permission prompt ("Allow SMS Access"), "Set Default App", and "App Settings" shortcut directly in Inbox
+- Fixed Settings "Sync Existing Device SMS" to request runtime SMS permission before syncing
+- Automatically replaces sample messages with real SMS once permission is granted (including on return from Android Settings)
+- Increased initial sync limit from 500 to 1,500 messages

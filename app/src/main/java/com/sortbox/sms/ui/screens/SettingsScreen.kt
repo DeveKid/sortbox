@@ -79,7 +79,24 @@ fun SettingsScreen(
 
     val smsRoleLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
-    ) { /* OS handles role change */ }
+    ) {
+        onSyncSms()
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val readGranted = results[android.Manifest.permission.READ_SMS] == true ||
+            com.sortbox.sms.data.sms.SmsSystemSync.hasReadSmsPermission(context)
+        if (readGranted) {
+            onSyncSms()
+        } else {
+            val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = android.net.Uri.fromParts("package", context.packageName, null)
+            }
+            context.startActivity(intent)
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -203,7 +220,13 @@ fun SettingsScreen(
                             icon = Icons.Rounded.Sync,
                             title = "Sync Existing Device SMS",
                             subtitle = "Import & classify messages locally with AI",
-                            onClick = onSyncSms
+                            onClick = {
+                                if (com.sortbox.sms.data.sms.SmsSystemSync.hasReadSmsPermission(context)) {
+                                    onSyncSms()
+                                } else {
+                                    permissionLauncher.launch(com.sortbox.sms.data.sms.SmsSystemSync.requiredPermissions())
+                                }
+                            }
                         )
                         Row(
                             modifier = Modifier

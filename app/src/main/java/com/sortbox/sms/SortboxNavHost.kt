@@ -72,12 +72,28 @@ fun SortboxNavHost(viewModel: MainViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     var showAskAi by remember { mutableStateOf(false) }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val smsPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val granted = results[android.Manifest.permission.READ_SMS] == true ||
+            com.sortbox.sms.data.sms.SmsSystemSync.hasReadSmsPermission(context)
+        viewModel.onPermissionResult(granted)
+    }
+    val smsRoleLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) {
+        viewModel.refreshPermissionAndAutoSync()
+    }
+
     val threads by viewModel.threadSummaries.collectAsState()
     val unreadCounts by viewModel.categoryUnreadCounts.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val latestOtp by viewModel.latestActiveOtp.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val isDemoMode by viewModel.isDemoMode.collectAsState()
+    val hasSmsPermission by viewModel.hasSmsPermission.collectAsState()
+    val isSyncing by viewModel.isSyncing.collectAsState()
     val orders by viewModel.orders.collectAsState()
     val financeSummary by viewModel.financeSummary.collectAsState()
     val reminders by viewModel.reminders.collectAsState()
@@ -131,12 +147,41 @@ fun SortboxNavHost(viewModel: MainViewModel) {
                         latestOtp = latestOtp,
                         searchQuery = searchQuery,
                         isDemoMode = isDemoMode,
+                        hasSmsPermission = hasSmsPermission,
+                        isSyncing = isSyncing,
                         onSelectCategory = viewModel::selectCategory,
                         onSearchChange = viewModel::updateSearchQuery,
                         onOpenThread = { key -> navController.navigate("thread/${Uri.encode(key)}") },
                         onCopyOtp = { otp -> viewModel.copyToClipboard("OTP", otp) },
                         onOpenAskAi = { showAskAi = true },
                         onOpenSettings = { navController.navigate("settings") },
+                        onRequestSmsPermission = {
+                            smsPermissionLauncher.launch(com.sortbox.sms.data.sms.SmsSystemSync.requiredPermissions())
+                        },
+                        onRequestDefaultSmsRole = {
+                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                                val rm = context.getSystemService(android.app.role.RoleManager::class.java)
+                                if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_SMS) && !rm.isRoleHeld(android.app.role.RoleManager.ROLE_SMS)) {
+                                    smsRoleLauncher.launch(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_SMS))
+                                } else {
+                                    viewModel.refreshPermissionAndAutoSync()
+                                }
+                            } else {
+                                val intent = android.content.Intent(android.provider.Telephony.Sms.Intents.ACTION_CHANGE_DEFAULT).apply {
+                                    putExtra(android.provider.Telephony.Sms.Intents.EXTRA_PACKAGE_NAME, context.packageName)
+                                }
+                                smsRoleLauncher.launch(intent)
+                            }
+                        },
+                        onOpenAppSettings = {
+                            val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.fromParts("package", context.packageName, null)
+                            }
+                            context.startActivity(intent)
+                        },
+                        onSyncNow = { viewModel.syncDeviceSms(silentIfZero = false) },
+                        onLoadDemo = viewModel::loadDemoInbox,
+                        onClearDemo = viewModel::clearDemoMessages,
                         onSimulateSms = viewModel::simulateIncomingSms
                     )
                 }
