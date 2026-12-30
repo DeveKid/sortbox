@@ -1,0 +1,3 @@
+- Ask Your Inbox now shows all matched messages in a scrollable list (preserving relevance order) with category badge, full timestamp, and extracted amount/OTP
+- Tapping any AI result expands the full SMS inline right inside the sheet
+- Tapping "Open in thread" jumps straight to that exact message bubble and highlights it with an indigo border and badge

@@ -78,6 +78,7 @@ fun ThreadScreen(
     threadKey: String,
     messages: List<SmsMessageEntity>,
     summary: String?,
+    highlightMessageId: Long = -1L,
     onBack: () -> Unit,
     onMarkRead: () -> Unit,
     onCopyOtp: (String) -> Unit,
@@ -99,9 +100,20 @@ fun ThreadScreen(
     val showScrollToBottom by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 1 }
     }
+    var activeHighlightId by remember(threadKey, highlightMessageId) {
+        mutableStateOf(highlightMessageId.takeIf { it > 0L })
+    }
+    var hasScrolledToHighlight by remember(threadKey, highlightMessageId) { mutableStateOf(false) }
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty() && listState.firstVisibleItemIndex <= 2) {
+    LaunchedEffect(reversedMessages.size, highlightMessageId) {
+        if (reversedMessages.isEmpty()) return@LaunchedEffect
+        if (highlightMessageId > 0L && !hasScrolledToHighlight) {
+            val idx = reversedMessages.indexOfFirst { it.id == highlightMessageId }
+            if (idx >= 0) {
+                listState.scrollToItem(idx)
+                hasScrolledToHighlight = true
+            }
+        } else if (highlightMessageId <= 0L && listState.firstVisibleItemIndex <= 2) {
             listState.scrollToItem(0)
         }
     }
@@ -313,6 +325,7 @@ fun ThreadScreen(
                     items(reversedMessages, key = { it.id }) { msg ->
                         MessageBubbleItem(
                             msg = msg,
+                            isHighlighted = msg.id == activeHighlightId,
                             onCopyOtp = onCopyOtp,
                             onInspect = { inspectedMsg = msg }
                         )
@@ -349,6 +362,7 @@ fun ThreadScreen(
 @Composable
 private fun MessageBubbleItem(
     msg: SmsMessageEntity,
+    isHighlighted: Boolean = false,
     onCopyOtp: (String) -> Unit,
     onInspect: () -> Unit
 ) {
@@ -358,6 +372,10 @@ private fun MessageBubbleItem(
         horizontalAlignment = if (msg.isOutgoing) Alignment.End else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        if (isHighlighted) {
+            AiChip(text = "Matched from AI search")
+        }
+
         // Inline smart extraction cards for incoming messages
         if (!msg.isOutgoing) {
             if (msg.spamScore >= 45) {
@@ -369,15 +387,25 @@ private fun MessageBubbleItem(
             }
         }
 
+        val bubbleShape = RoundedCornerShape(
+            topStart = 18.dp,
+            topEnd = 18.dp,
+            bottomStart = if (msg.isOutgoing) 18.dp else 4.dp,
+            bottomEnd = if (msg.isOutgoing) 4.dp else 18.dp
+        )
         Surface(
-            modifier = Modifier.widthIn(max = 320.dp),
-            shape = RoundedCornerShape(
-                topStart = 18.dp,
-                topEnd = 18.dp,
-                bottomStart = if (msg.isOutgoing) 18.dp else 4.dp,
-                bottomEnd = if (msg.isOutgoing) 4.dp else 18.dp
-            ),
-            color = if (msg.isOutgoing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+            modifier = Modifier
+                .widthIn(max = 320.dp)
+                .then(
+                    if (isHighlighted) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, bubbleShape)
+                    else Modifier
+                ),
+            shape = bubbleShape,
+            color = when {
+                msg.isOutgoing -> MaterialTheme.colorScheme.primary
+                isHighlighted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                else -> MaterialTheme.colorScheme.surface
+            },
             tonalElevation = 1.dp
         ) {
             Column(

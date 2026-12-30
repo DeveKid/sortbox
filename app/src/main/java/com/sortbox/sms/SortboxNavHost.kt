@@ -241,16 +241,24 @@ fun SortboxNavHost(viewModel: MainViewModel) {
                 }
 
                 composable(
-                    route = "thread/{threadKey}",
-                    arguments = listOf(navArgument("threadKey") { type = NavType.StringType })
+                    route = "thread/{threadKey}?highlightId={highlightId}",
+                    arguments = listOf(
+                        navArgument("threadKey") { type = NavType.StringType },
+                        navArgument("highlightId") {
+                            type = NavType.LongType
+                            defaultValue = -1L
+                        }
+                    )
                 ) { entry ->
                     val rawKey = entry.arguments?.getString("threadKey") ?: ""
                     val threadKey = Uri.decode(rawKey)
+                    val highlightId = entry.arguments?.getLong("highlightId") ?: -1L
                     val msgs by viewModel.observeThread(threadKey).collectAsState(initial = emptyList())
                     ThreadScreen(
                         threadKey = threadKey,
                         messages = msgs,
                         summary = threadSummary,
+                        highlightMessageId = highlightId,
                         onBack = { navController.popBackStack() },
                         onMarkRead = { viewModel.markThreadRead(threadKey) },
                         onCopyOtp = { otp -> viewModel.copyToClipboard("OTP", otp) },
@@ -353,7 +361,9 @@ fun SortboxNavHost(viewModel: MainViewModel) {
             allMessages = allMessages,
             onQueryChange = viewModel::updateAskQuery,
             onTimeRangeChange = viewModel::setAskTimeRange,
-            onOpenThread = { key -> navController.navigate("thread/${Uri.encode(key)}") },
+            onOpenMessage = { key, msgId ->
+                navController.navigate("thread/${Uri.encode(key)}?highlightId=$msgId")
+            },
             onDismiss = { showAskAi = false }
         )
     }
