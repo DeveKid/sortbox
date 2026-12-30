@@ -187,8 +187,7 @@ fun SortboxNavHost(viewModel: MainViewModel) {
                         },
                         onSyncNow = { viewModel.syncDeviceSms(silentIfZero = false) },
                         onLoadDemo = viewModel::loadDemoInbox,
-                        onClearDemo = viewModel::clearDemoMessages,
-                        onSimulateSms = viewModel::simulateIncomingSms
+                        onClearDemo = viewModel::clearDemoMessages
                     )
                 }
 
@@ -275,7 +274,8 @@ fun SortboxNavHost(viewModel: MainViewModel) {
                         onExportBackup = viewModel::exportBackup,
                         onImportBackup = viewModel::importBackup,
                         onResetDemo = viewModel::resetDemoData,
-                        onResetAiMemory = viewModel::resetAiMemory
+                        onResetAiMemory = viewModel::resetAiMemory,
+                        onSimulateSms = viewModel::simulateIncomingSms
                     )
                 }
             }

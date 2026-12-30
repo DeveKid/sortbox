@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,9 +19,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Memory
@@ -29,17 +32,25 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,9 +76,11 @@ fun SettingsScreen(
     onExportBackup: (android.net.Uri) -> Unit,
     onImportBackup: (android.net.Uri) -> Unit,
     onResetDemo: () -> Unit,
-    onResetAiMemory: () -> Unit
+    onResetAiMemory: () -> Unit,
+    onSimulateSms: (sender: String, body: String) -> Unit
 ) {
     val context = LocalContext.current
+    var showSimulator by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -250,7 +263,7 @@ fun SettingsScreen(
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Rounded.Memory, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -260,6 +273,12 @@ fun SettingsScreen(
                             "• Tier 1: DLT header + OTP / UPI / PNR / bill extractor\n• Tier 2: Self-learning Naive Bayes model (5 KB)\n• Tier 3: Scam Guard + offline NL query parser\n• Optional slot: Ready for LiteRT / Gemma 3 1B",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        SettingsActionRow(
+                            icon = Icons.Rounded.AutoAwesome,
+                            title = "Test Local AI Classifier",
+                            subtitle = "Paste any sample SMS to preview sorting & entity extraction",
+                            onClick = { showSimulator = true }
                         )
                     }
                 }
@@ -298,6 +317,87 @@ fun SettingsScreen(
             }
         }
     }
+
+    if (showSimulator) {
+        SimulateSmsDialog(
+            onDismiss = { showSimulator = false },
+            onSubmit = { sender, body ->
+                onSimulateSms(sender, body)
+                showSimulator = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun SimulateSmsDialog(
+    onDismiss: () -> Unit,
+    onSubmit: (String, String) -> Unit
+) {
+    var sender by remember { mutableStateOf("VM-HDFCBK-S") }
+    var body by remember { mutableStateOf("Rs. 1,240.00 debited from A/c XX4821 to STARBUCKS via UPI Ref 7812049123.") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text("Test Local AI Classifier", style = MaterialTheme.typography.titleLarge)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Paste any SMS to run Tier-1 entity extraction, Scam Guard, and Naive Bayes classification locally.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    TextButton(onClick = {
+                        sender = "VK-SBIINB-S"
+                        body = "612940 is your OTP for netbanking login. Valid for 5 minutes."
+                    }) { Text("OTP") }
+                    TextButton(onClick = {
+                        sender = "+919112233445"
+                        body = "URGENT: Your PAN KYC expired! Account blocked tonight. Update at https://bit.ly/fake-kyc"
+                    }) { Text("Scam") }
+                    TextButton(onClick = {
+                        sender = "AX-DELHIV-S"
+                        body = "Out for delivery! Your Amazon package AWB77129041 arrives today. Delivery OTP: 4912."
+                    }) { Text("Delivery") }
+                    TextButton(onClick = {
+                        sender = "VK-INDIGO-S"
+                        body = "Flight 6E-204 PNR M4N9QP confirmed, departs on 15 Jan 2027 at 09:40 AM."
+                    }) { Text("Flight") }
+                }
+                OutlinedTextField(
+                    value = sender,
+                    onValueChange = { sender = it },
+                    label = { Text("Sender / DLT Header") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = body,
+                    onValueChange = { body = it },
+                    label = { Text("SMS Body") },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSubmit(sender, body) },
+                enabled = sender.isNotBlank() && body.isNotBlank()
+            ) {
+                Text("Classify & Add")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
 }
 
 @Composable

@@ -1,0 +1,4 @@
+- Opening any message thread now anchors immediately at the bottom (latest message) using reverseLayout with zero scroll jump
+- Added a floating jump-to-bottom button when scrolled up in long conversations
+- Added navigation bar and keyboard (IME) padding on the reply composer bar so the latest message is never obscured
+- Moved the Test Local AI Classifier simulator out of the Inbox floating button and into Settings → On-Device AI Architecture

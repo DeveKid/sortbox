@@ -30,9 +30,7 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -88,11 +86,9 @@ fun InboxScreen(
     onOpenAppSettings: () -> Unit,
     onSyncNow: () -> Unit,
     onLoadDemo: () -> Unit,
-    onClearDemo: () -> Unit,
-    onSimulateSms: (sender: String, body: String) -> Unit
+    onClearDemo: () -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
-    var showSimulator by remember { mutableStateOf(false) }
 
     val filteredThreads = remember(threads, selectedCategory, searchQuery) {
         threads.filter { t ->
@@ -314,36 +310,6 @@ fun InboxScreen(
                 }
             }
         }
-
-        // FAB: Test Local AI live with any custom SMS
-        FloatingActionButton(
-            onClick = { showSimulator = true },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 18.dp, bottom = 92.dp),
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            shape = RoundedCornerShape(18.dp)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text("Test AI", style = MaterialTheme.typography.labelLarge)
-            }
-        }
-    }
-
-    if (showSimulator) {
-        SimulateSmsDialog(
-            onDismiss = { showSimulator = false },
-            onSubmit = { sender, body ->
-                onSimulateSms(sender, body)
-                showSimulator = false
-            }
-        )
     }
 }
 
@@ -577,77 +543,6 @@ private fun ThreadRow(
             }
         }
     }
-}
-
-@Composable
-private fun SimulateSmsDialog(
-    onDismiss: () -> Unit,
-    onSubmit: (String, String) -> Unit
-) {
-    var sender by remember { mutableStateOf("VM-HDFCBK-S") }
-    var body by remember { mutableStateOf("Rs. 1,240.00 debited from A/c XX4821 to STARBUCKS via UPI Ref 7812049123.") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text("Test Local AI Classifier", style = MaterialTheme.typography.titleLarge)
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    "Paste any SMS to run Tier-1 entity extraction, Scam Guard, and Naive Bayes classification 100% offline.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    TextButton(onClick = {
-                        sender = "VK-SBIINB-S"
-                        body = "612940 is your OTP for netbanking login. Valid for 5 minutes."
-                    }) { Text("OTP Preset") }
-                    TextButton(onClick = {
-                        sender = "+919112233445"
-                        body = "URGENT: Your PAN KYC expired! Account blocked tonight. Update at https://bit.ly/fake-kyc"
-                    }) { Text("Scam Preset") }
-                    TextButton(onClick = {
-                        sender = "AX-DELHIV-S"
-                        body = "Out for delivery! Your Amazon package AWB77129041 arrives today. Delivery OTP: 4912."
-                    }) { Text("Delivery") }
-                    TextButton(onClick = {
-                        sender = "VK-INDIGO-S"
-                        body = "Flight 6E-204 PNR M4N9QP confirmed, departs on 15 Jan 2027 at 09:40 AM."
-                    }) { Text("Flight") }
-                }
-                OutlinedTextField(
-                    value = sender,
-                    onValueChange = { sender = it },
-                    label = { Text("Sender / DLT Header") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = body,
-                    onValueChange = { body = it },
-                    label = { Text("SMS Body") },
-                    minLines = 3,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onSubmit(sender, body) },
-                enabled = sender.isNotBlank() && body.isNotBlank()
-            ) {
-                Text("Classify & Add")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        }
-    )
 }
 
 @Composable
