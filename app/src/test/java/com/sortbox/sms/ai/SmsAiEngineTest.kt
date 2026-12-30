@@ -141,4 +141,32 @@ class SmsAiEngineTest {
         assertEquals(com.sortbox.sms.data.model.DeliveryStatus.SHIPPED, res.entities.deliveryStatus)
         assertEquals("OD431982710", res.entities.pnrOrRef)
     }
+
+    @Test
+    fun classifiesPorterDeliveryAsShopping() {
+        val res = engine.classify(
+            sender = "AX-PORTER-S",
+            body = "Hi! Krushana Dhotre is sending goods with Porter. You can track the order using this link porter.in/rd/"
+        )
+        assertEquals(SmsCategory.SHOPPING, res.category)
+    }
+
+    @Test
+    fun doesNotClassifyMaintenanceNoticeAsBillDueOrReminder() {
+        val res = engine.classify(
+            sender = "AX-AXISBK-S",
+            body = "Due to scheduled maintenance, txns. with Axis Bank Credit Card on 22-12-26, 03:00 AM - 04:00 AM will be unavailable."
+        )
+        assertFalse(res.category == SmsCategory.REMINDER)
+        assertNull(res.entities.transactionType)
+    }
+
+    @Test
+    fun classifiesMarathiJioPromoAsPromotion() {
+        val res = engine.classify(
+            sender = "JM-JIOINF-P",
+            body = "जगभरातील तुमच्या कुटुंबाशी आणि व्यावसायिक भागीदारांशी संपर्कात रहा! जिओ इंटरनॅशनल कॉलिंगद्वारे!"
+        )
+        assertEquals(SmsCategory.PROMOTION, res.category)
+    }
 }

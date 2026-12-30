@@ -72,6 +72,14 @@ class SmsAiEngine(
                 topCategory = SmsCategory.OTP
                 reasons += "Detected ${entities.otpCode.length}-digit OTP code (${entities.otpCode})"
             }
+            EntityExtractor.isIndicPromo(body) -> {
+                topCategory = SmsCategory.PROMOTION
+                reasons += "Promotional message detected"
+            }
+            EntityExtractor.isMaintenanceNotice(body) -> {
+                topCategory = SmsCategory.PERSONAL
+                reasons += "Service maintenance notice (not a bill)"
+            }
             entities.transactionType == TransactionType.BILL_DUE -> {
                 topCategory = SmsCategory.REMINDER
                 reasons += "Bill due reminder detected"
@@ -83,7 +91,9 @@ class SmsAiEngine(
                 entities.pnrOrRef?.let { reasons += "Ref/PNR: $it" }
             }
             else -> {
-                topCategory = probs.maxByOrNull { it.value }?.key ?: SmsCategory.PERSONAL
+                val picked = probs.maxByOrNull { it.value }?.key ?: SmsCategory.PERSONAL
+                // Avoid classifying non-bill eStatements without due amounts as promotional spam or misleading reminders
+                topCategory = picked
             }
         }
 

@@ -112,6 +112,7 @@ fun SortboxNavHost(viewModel: MainViewModel) {
     val otpNotifications by viewModel.otpNotifications.collectAsState()
     val allMessages by viewModel.allMessages.collectAsState()
     val askQuery by viewModel.askQuery.collectAsState()
+    val askTimeRange by viewModel.askTimeRange.collectAsState()
     val askAnswer by viewModel.askAnswer.collectAsState()
     val threadSummary by viewModel.threadSummary.collectAsState()
 
@@ -347,9 +348,11 @@ fun SortboxNavHost(viewModel: MainViewModel) {
     if (showAskAi) {
         AskAiSheet(
             query = askQuery,
+            timeRange = askTimeRange,
             answer = askAnswer,
             allMessages = allMessages,
             onQueryChange = viewModel::updateAskQuery,
+            onTimeRangeChange = viewModel::setAskTimeRange,
             onOpenThread = { key -> navController.navigate("thread/${Uri.encode(key)}") },
             onDismiss = { showAskAi = false }
         )

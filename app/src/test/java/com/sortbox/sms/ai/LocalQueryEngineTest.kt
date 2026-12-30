@@ -69,4 +69,38 @@ class LocalQueryEngineTest {
         assertEquals("1 active", ans.highlightedValue)
         assertEquals(listOf(5L), ans.matchedMessageIds)
     }
+
+    @Test
+    fun billsDueExcludesMaintenanceAndRespectsTimeRange() {
+        val now = 1_800_000_000_000L
+        val msgs = listOf(
+            SmsMessageEntity(
+                id = 10, threadKey = "HDFCBK", sender = "HDFCBK", displaySender = "HDFC Bank",
+                body = "Total bill due Rs. 5000 due date 05 Jan", timestamp = now - 2L * 86_400_000L,
+                category = SmsCategory.REMINDER, confidence = 0.95f, topReasonsJoined = "",
+                amount = 5000.0, currency = "INR", transactionType = TransactionType.BILL_DUE, dueDateLabel = "05 Jan"
+            ),
+            SmsMessageEntity(
+                id = 11, threadKey = "HDFCBK", sender = "HDFCBK", displaySender = "HDFC Bank",
+                body = "Reminder: Total bill due Rs. 5000 due date 05 Jan", timestamp = now - 1L * 86_400_000L,
+                category = SmsCategory.REMINDER, confidence = 0.95f, topReasonsJoined = "",
+                amount = 5000.0, currency = "INR", transactionType = TransactionType.BILL_DUE, dueDateLabel = "05 Jan"
+            ),
+            SmsMessageEntity(
+                id = 12, threadKey = "ICICIB", sender = "ICICIB", displaySender = "ICICI Bank",
+                body = "Total bill due Rs. 99000", timestamp = now - 120L * 86_400_000L,
+                category = SmsCategory.REMINDER, confidence = 0.95f, topReasonsJoined = "",
+                amount = 99000.0, currency = "INR", transactionType = TransactionType.BILL_DUE
+            ),
+            SmsMessageEntity(
+                id = 13, threadKey = "AXISBK", sender = "AXISBK", displaySender = "Axis Bank",
+                body = "Due to scheduled maintenance, txns unavailable", timestamp = now - 1L * 86_400_000L,
+                category = SmsCategory.REMINDER, confidence = 0.8f, topReasonsJoined = "",
+                amount = 2000.0, currency = "INR", transactionType = TransactionType.BILL_DUE
+            )
+        )
+        val ans = LocalQueryEngine.answer("any bills due", msgs, com.sortbox.sms.data.model.TimeRangeFilter.LAST_1_MONTH, now)
+        assertEquals("₹5,000", ans.highlightedValue)
+        assertEquals(1, ans.matchedMessageIds.size)
+    }
 }

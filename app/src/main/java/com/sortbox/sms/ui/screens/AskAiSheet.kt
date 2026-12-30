@@ -28,15 +28,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sortbox.sms.data.db.SmsMessageEntity
 import com.sortbox.sms.data.model.QueryAnswer
+import com.sortbox.sms.data.model.TimeRangeFilter
 import com.sortbox.sms.ui.components.GlassCard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AskAiSheet(
     query: String,
+    timeRange: TimeRangeFilter,
     answer: QueryAnswer,
     allMessages: List<SmsMessageEntity>,
     onQueryChange: (String) -> Unit,
+    onTimeRangeChange: (TimeRangeFilter) -> Unit,
     onOpenThread: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -82,8 +85,24 @@ fun AskAiSheet(
                 }
             )
 
+            // Time Range Filter Strip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                TimeRangeFilter.entries.forEach { range ->
+                    androidx.compose.material3.FilterChip(
+                        selected = timeRange == range,
+                        onClick = { onTimeRangeChange(range) },
+                        label = { Text(range.shortLabel, style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+            }
+
             // Quick prompts
-            val prompts = listOf("My deliveries", "Total spent", "Food spend", "Bills due", "Latest OTP", "Suspicious SMS")
+            val prompts = listOf("Bills due", "Total spent", "Food spend", "My deliveries", "Latest OTP", "Suspicious SMS")
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

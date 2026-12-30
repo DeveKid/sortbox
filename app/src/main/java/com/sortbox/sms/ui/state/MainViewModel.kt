@@ -89,6 +89,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _remindersTimeRange = MutableStateFlow(TimeRangeFilter.ALL_TIME)
     val remindersTimeRange: StateFlow<TimeRangeFilter> = _remindersTimeRange.asStateFlow()
 
+    private val _askTimeRange = MutableStateFlow(TimeRangeFilter.LAST_1_MONTH)
+    val askTimeRange: StateFlow<TimeRangeFilter> = _askTimeRange.asStateFlow()
+
     val themeMode: StateFlow<ThemeMode> = prefs.themeMode
         .stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.DARK)
 
@@ -278,27 +281,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         msgs.count { !it.otpCode.isNullOrBlank() && it.timestamp < cutoff }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    val askAnswer: StateFlow<QueryAnswer> = combine(askQuery, allMessages) { q, msgs ->
-        LocalQueryEngine.answer(q, msgs)
+    val askAnswer: StateFlow<QueryAnswer> = combine(askQuery, allMessages, askTimeRange) { q, msgs, range ->
+        LocalQueryEngine.answer(q, msgs, range)
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
-        LocalQueryEngine.answer("", emptyList())
+        LocalQueryEngine.answer("", emptyList(), TimeRangeFilter.LAST_1_MONTH)
     )
 
     init {
         viewModelScope.launch {
             hydrateAiFeedback()
-            if (prefs.senderFixVersion.first() < 3) {
+            if (prefs.senderFixVersion.first() < 4) {
                 val removedDupes = dao.deleteDuplicateSystemSmsRows()
                 val fixed = SmsSystemSync.repairSyncedMessages(app, dao, aiEngine)
-                prefs.setSenderFixVersion(3)
+                prefs.setSenderFixVersion(4)
                 if (removedDupes > 0 || fixed > 0) {
-                    emitToast("Cleaned $removedDupes duplicate row(s) & refreshed $fixed messages")
+                    emitToast("Re-indexed $fixed messages with improved AI")
                 }
             }
             refreshPermissionAndAutoSync()
         }
+    }
+
+    fun setAskTimeRange(range: TimeRangeFilter) {
+        _askTimeRange.value = range
     }
 
     fun setFinanceTimeRange(range: TimeRangeFilter) {

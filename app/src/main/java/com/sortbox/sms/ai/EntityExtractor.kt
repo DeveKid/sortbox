@@ -131,6 +131,10 @@ object EntityExtractor {
         code.contains("APOLLO") -> "Apollo"
         code.contains("DELHIV") -> "Delhivery"
         code.contains("BLUDRT") -> "BlueDart"
+        code.contains("PORTER") -> "Porter"
+        code.contains("DUNZO") -> "Dunzo"
+        code.contains("BORZO") -> "Borzo"
+        code.contains("WEFAST") -> "WeFast"
         else -> null
     }
 
@@ -213,14 +217,29 @@ object EntityExtractor {
     private fun parseNumber(raw: String): Double? =
         raw.replace(",", "").toDoubleOrNull()
 
+    private val MAINTENANCE_REGEX = Regex("""\b(?:due\s+to\s+(?:scheduled|technical|system|planned|server|network|weather|operational|unavoidable|bank|upi)|scheduled\s+maintenance|system\s+maintenance|temporarily\s+unavailable|service\s+downtime|under\s+maintenance)\b""", RegexOption.IGNORE_CASE)
+
+    fun isMaintenanceNotice(body: String): Boolean = MAINTENANCE_REGEX.containsMatchIn(body)
+
+    private val INDIC_PROMO_WORDS = listOf(
+        "कॉलिंगद्वारे", "इंटरनॅशनल", "ऑफर", "सूट", "मिळवा", "ऑर्डर करा",
+        "धमाका", "बचत", "अमर्यादित", "आजच", "स्पेशल", "संपर्कात रहा",
+        "डिस्काउंट", "कैशबैक", "मुफ्त", "लाभ", "छूट", "प्लॅन घ्या", "ऑफरचा लाभ"
+    )
+
+    fun isIndicPromo(body: String): Boolean =
+        INDIC_PROMO_WORDS.count { body.contains(it) } >= 1
+
     private fun extractTransactionType(body: String, hasAmount: Boolean): TransactionType? {
         if (!hasAmount) return null
         if (TransactionDeduplicator.isLikelyNonTransactionNoise(body)) return null
+        if (isMaintenanceNotice(body)) return null
         val lower = body.lowercase(Locale.US)
         return when {
             lower.containsAny("refund", "reversed", "reversal", "cashback credited") -> TransactionType.REFUND
             lower.containsAny("declined", "failed", "unsuccessful") -> TransactionType.FAILED
-            lower.containsAny("bill due", "is due", "minimum due", "total due", "due date", "pay before", "auto-debit scheduled") -> TransactionType.BILL_DUE
+            lower.containsAny("bill due", "amount due", "minimum due", "total due", "due date", "pay before", "auto-debit scheduled") ||
+                (lower.contains("is due") && !lower.contains("due to")) -> TransactionType.BILL_DUE
             lower.containsAny("credited", "received", "deposited", "salary", "added to") -> TransactionType.CREDIT
             lower.containsAny("debited", "spent", "paid", "sent", "withdrawn", "purchase", "charged", "deducted", "used at", "transferred") -> TransactionType.DEBIT
             else -> null
@@ -294,24 +313,26 @@ object EntityExtractor {
     }
 
     private fun hasReminderSignal(body: String): Boolean {
+        if (isMaintenanceNotice(body) || isIndicPromo(body)) return false
         val lower = body.lowercase(Locale.US)
-        return lower.containsAny("bill due", "due date", "pnr", "flight", "departs", "boarding", "out for delivery", "arriving", "appointment", "scheduled", "reminder", "expires on")
+        return lower.containsAny("bill due", "amount due", "total due", "minimum due", "due date", "pnr", "flight", "departs", "boarding", "out for delivery", "arriving", "appointment", "reminder", "expires on")
     }
 
     private fun inferReminderType(body: String): ReminderType? {
+        if (isMaintenanceNotice(body) || isIndicPromo(body)) return null
         val lower = body.lowercase(Locale.US)
         return when {
             lower.containsAny("flight", "boarding", "indigo", "air india", "vistara", "gate", "terminal") -> ReminderType.FLIGHT
             lower.containsAny("pnr", "train", "irctc", "coach", "berth", "platform") -> ReminderType.TRAIN
-            lower.containsAny("out for delivery", "arriving today", "package", "shipment", "awb", "tracking", "delivered by", "otp for delivery") -> ReminderType.DELIVERY
+            lower.containsAny("out for delivery", "arriving today", "package", "shipment", "awb", "tracking", "delivered by", "otp for delivery", "sending goods", "track the order", "porter.in") -> ReminderType.DELIVERY
             lower.containsAny("appointment", "clinic", "hospital", "doctor", "dentist", "consultation", "booked for") -> ReminderType.APPOINTMENT
-            lower.containsAny("bill due", "total due", "minimum due", "due date", "pay before", "recharge expires", "plan expires", "policy renewal", "emi due") -> ReminderType.BILL
+            lower.containsAny("bill due", "amount due", "total due", "minimum due", "due date", "pay before", "recharge expires", "plan expires", "policy renewal", "emi due") -> ReminderType.BILL
             else -> null
         }
     }
 
     private fun inferDeliveryStatus(body: String, isPromoSuffix: Boolean): DeliveryStatus? {
-        if (isPromoSuffix) return null
+        if (isPromoSuffix || isIndicPromo(body)) return null
         val lower = body.lowercase(Locale.US)
         // Avoid catching marketing blasts like "order now & get 50% off"
         if (lower.containsAny("flat ", "% off", "discount", "coupon", "unsubscribe")) return null
@@ -320,9 +341,9 @@ object EntityExtractor {
             lower.containsAny("return picked", "return approved", "exchange picked", "pickup scheduled", "reverse pickup", "return request") -> DeliveryStatus.RETURNED
             lower.containsAny("delayed", "rescheduled", "could not be delivered", "delivery attempt failed", "unable to deliver") -> DeliveryStatus.DELAYED
             lower.containsAny("has been delivered", "was delivered", "package delivered", "order delivered", "delivered to", "successfully delivered") -> DeliveryStatus.DELIVERED
-            lower.containsAny("shipped", "dispatched", "in transit", "picked up by", "left our facility", "awb", "waybill", "tracking id") -> DeliveryStatus.SHIPPED
+            lower.containsAny("shipped", "dispatched", "in transit", "picked up by", "left our facility", "awb", "waybill", "tracking id", "sending goods", "track the order", "track your order", "porter.in") -> DeliveryStatus.SHIPPED
             lower.containsAny("order confirmed", "order placed", "thank you for your order", "order id", "packed and ready") &&
-                lower.containsAny("amazon", "flipkart", "myntra", "meesho", "ajio", "nykaa", "blinkit", "zepto", "croma", "decathlon", "package", "item", "delivery", "order") -> DeliveryStatus.ORDER_PLACED
+                lower.containsAny("amazon", "flipkart", "myntra", "meesho", "ajio", "nykaa", "blinkit", "zepto", "croma", "decathlon", "package", "item", "delivery", "order", "porter") -> DeliveryStatus.ORDER_PLACED
             else -> null
         }
     }

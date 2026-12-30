@@ -1,0 +1,5 @@
+- Added Time Range filter chips (1M default, This Mo, 3M, 6M, 1Y, All) inside Ask Your Inbox
+- Strict Bills Due calculation: excludes maintenance notices ("due to scheduled maintenance"), travel alerts, deliveries, eStatements without amounts, and promos, plus deduplicates repeated bill reminders
+- Added Porter & hyperlocal courier detection (Dunzo, Borzo, WeFast) so delivery links land in Orders
+- Added Marathi/Hindi (Devanagari) promotional keyword detection so telecom/marketing promos sort into Promos
+- Automatically re-indexes existing messages with the improved AI on first launch
