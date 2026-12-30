@@ -21,6 +21,7 @@ object FinanceAnalytics {
     private const val MIN_RECURRING_GAP_DAYS = 24.0
     private const val MAX_RECURRING_GAP_DAYS = 38.0
     private const val AMOUNT_TOLERANCE_FRAC = 0.12
+    private val MERCHANT_NORM_REGEX = Regex("""[^a-z0-9]+""")
 
     /**
      * Extracts the most recently reported available balance for each bank + account last-4 pair.
@@ -50,16 +51,20 @@ object FinanceAnalytics {
 
     /**
      * Detects likely monthly recurring debits (subscriptions, SIPs, EMIs, rent, broadband)
-     * across deduplicated transactions.
+     * across raw messages (deduplicates automatically).
      */
-    fun detectRecurring(messages: List<SmsMessageEntity>): List<RecurringCharge> {
-        val deduped = TransactionDeduplicator.deduplicate(messages).unique
+    fun detectRecurring(messages: List<SmsMessageEntity>): List<RecurringCharge> =
+        detectRecurringFromUnique(TransactionDeduplicator.deduplicate(messages).unique)
+
+    /** Same as [detectRecurring], reusing already-deduplicated transactions to avoid double work. */
+    fun detectRecurringFromUnique(uniqueMessages: List<SmsMessageEntity>): List<RecurringCharge> {
+        val debits = uniqueMessages
             .filter { it.transactionType == TransactionType.DEBIT && (it.amount ?: 0.0) > 0.0 }
             .sortedBy { it.timestamp }
 
-        val grouped = deduped.groupBy { msg ->
+        val grouped = debits.groupBy { msg ->
             val merch = (msg.merchant ?: msg.displaySender).trim().lowercase(Locale.US)
-                .replace(Regex("""[^a-z0-9]+"""), " ")
+                .replace(MERCHANT_NORM_REGEX, " ")
                 .trim()
             if (merch.isBlank()) msg.displaySender.lowercase(Locale.US) else merch
         }

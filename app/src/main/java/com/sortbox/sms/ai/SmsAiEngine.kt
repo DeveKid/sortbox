@@ -14,11 +14,13 @@ import java.util.Locale
 class SmsAiEngine(
     private val classifier: NaiveBayesClassifier
 ) {
-    private val senderOverrides = mutableMapOf<String, SmsCategory>()
+    @Volatile
+    private var senderOverrides: Map<String, SmsCategory> = emptyMap()
 
     fun setSenderOverrides(overrides: Map<String, SmsCategory>) {
-        senderOverrides.clear()
-        overrides.forEach { (k, v) -> senderOverrides[normalizeSenderKey(k)] = v }
+        val next = HashMap<String, SmsCategory>(overrides.size)
+        overrides.forEach { (k, v) -> next[normalizeSenderKey(k)] = v }
+        senderOverrides = next
     }
 
     fun setTokenFeedback(feedback: List<Triple<String, SmsCategory, Float>>) {
@@ -27,7 +29,7 @@ class SmsAiEngine(
 
     fun normalizeSenderKey(sender: String): String {
         val (dlt, _) = EntityExtractor.parseDltHeader(sender)
-        return (dlt ?: sender).trim().uppercase(Locale.US).replace(Regex("""[\s\-]"""), "")
+        return (dlt ?: sender).trim().uppercase(Locale.US).replace(SENDER_CLEAN_REGEX, "")
     }
 
     fun tokenizeForLearning(body: String): List<String> =
@@ -149,5 +151,9 @@ class SmsAiEngine(
         "__short_msg__" -> "Short conversational message"
         "__exclaim_heavy__" -> "Multiple exclamation marks"
         else -> "Matched keyword \"$feature\""
+    }
+
+    companion object {
+        private val SENDER_CLEAN_REGEX = Regex("""[\s\-]""")
     }
 }

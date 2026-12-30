@@ -19,6 +19,8 @@ import kotlin.math.roundToLong
  */
 object LocalQueryEngine {
 
+    private val WHITESPACE_SPLIT = Regex("""\s+""")
+
     fun answer(
         query: String,
         messages: List<SmsMessageEntity>,
@@ -203,7 +205,7 @@ object LocalQueryEngine {
         }
 
         // 5. Fallback local full-text search
-        val tokens = q.split(Regex("""\s+""")).filter { it.length >= 2 }
+        val tokens = q.split(WHITESPACE_SPLIT).filter { it.length >= 2 }
         val matches = scoped.filter { msg ->
             val hay = "${msg.displaySender} ${msg.sender} ${msg.body} ${msg.merchant.orEmpty()}".lowercase(Locale.US)
             tokens.all { hay.contains(it) }

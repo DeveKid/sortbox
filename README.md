@@ -11,7 +11,7 @@
 
 A lightweight, zero-sign-in, on-device AI replacement for Microsoft SMS Organizer built with **Kotlin + Jetpack Compose + Material 3 + Room**.
 
-> **Download latest build:** Grab `app-debug.apk` from [**Sortbox v1.1.0 Releases**](https://github.com/DeveKid/sortbox/releases/tag/v1.1.0).
+> **Download latest build:** Grab `app-debug.apk` from [**Sortbox v1.1.1 Releases**](https://github.com/DeveKid/sortbox/releases/tag/v1.1.1).
 
 ## Feature Previews
 
@@ -74,7 +74,7 @@ Runs on-device in **< 2 ms per SMS** with a **~5 KB** shipped model footprint (n
 
 ## Build & Test
 ```bash
-# Run JVM unit tests (30 tests covering AI engine, NL query, dedupe, shipment timelines, finance analytics & reminders)
+# Run JVM unit tests (31 tests covering AI engine, NL query, dedupe, shipment timelines, finance analytics & reminders)
 ./gradlew testDebugUnitTest --no-daemon
 
 # Build debug APK

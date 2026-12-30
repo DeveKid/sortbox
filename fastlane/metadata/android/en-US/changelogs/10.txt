@@ -1,0 +1,5 @@
+- Fixed "Sortbox isn't responding" ANR freeze after granting SMS permission
+- Moved all heavy inbox, finance, orders, reminders, and AI flows off the main UI thread onto Dispatchers.Default
+- Rewrote TransactionDeduplicator with O(1) hash bucketing and cached Regex patterns (eliminates O(N^2) regex stalls on large SMS inboxes)
+- Prevented overlapping duplicate SMS sync launches when granting permission
+- Avoided redundant double deduplication inside Finance analytics

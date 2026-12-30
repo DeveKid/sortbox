@@ -17,19 +17,21 @@ class NaiveBayesClassifier(
     private val priors: Map<SmsCategory, Double>,
     private val weights: Map<SmsCategory, Map<String, Double>>
 ) {
-    private val userTokenWeights = mutableMapOf<SmsCategory, MutableMap<String, Double>>()
+    @Volatile
+    private var userTokenWeights: Map<SmsCategory, Map<String, Double>> = emptyMap()
 
     fun updateUserFeedback(tokenWeights: List<Triple<String, SmsCategory, Float>>) {
-        userTokenWeights.clear()
+        val next = HashMap<SmsCategory, HashMap<String, Double>>()
         for ((token, category, delta) in tokenWeights) {
-            val map = userTokenWeights.getOrPut(category) { mutableMapOf() }
+            val map = next.getOrPut(category) { HashMap() }
             map[token] = (map[token] ?: 0.0) + delta.toDouble()
         }
+        userTokenWeights = next
     }
 
     fun tokenize(text: String): List<String> =
         text.lowercase(Locale.US)
-            .split(Regex("""[^a-z0-9&']+"""))
+            .split(TOKEN_SPLIT_REGEX)
             .filter { it.length >= 2 }
             .distinct()
 
@@ -107,6 +109,7 @@ class NaiveBayesClassifier(
 
     companion object {
         private val MOBILE_REGEX = Regex("""^(?:\+?91[\s\-]?)?[6-9]\d{9}$""")
+        private val TOKEN_SPLIT_REGEX = Regex("""[^a-z0-9&']+""")
         private val SHORT_DOMAINS = listOf("bit.ly", "tinyurl.com", "rb.gy", "cutt.ly", "is.gd", "t.co", "goo.gl")
 
         fun fromJson(jsonString: String): NaiveBayesClassifier {

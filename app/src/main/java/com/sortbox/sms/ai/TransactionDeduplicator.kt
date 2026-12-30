@@ -12,7 +12,7 @@ data class DedupeResult(
 )
 
 /**
- * Pure-Kotlin transaction & SMS deduplicator.
+ * Pure-Kotlin transaction & SMS deduplicator (hash-bucketed to avoid O(N^2) scans / ANRs).
  * Collapses:
  *  1) Duplicate DB rows sharing the same systemSmsId
  *  2) Duplicate bank SMS sharing the same UPI Ref / UTR / RRN
@@ -22,6 +22,8 @@ data class DedupeResult(
  * Also filters out loan/limit/offer marketing SMS that are not real transactions.
  */
 object TransactionDeduplicator {
+
+    private val WHITESPACE_REGEX = Regex("""\s+""")
 
     private val NON_TX_NOISE_PHRASES = listOf(
         "pre-approved", "pre approved", "continue disbursement", "disbursement",
@@ -42,7 +44,19 @@ object TransactionDeduplicator {
         return hasPromoSignal && !hasRealTxVerb
     }
 
+    private data class CandidateEntry(
+        val msg: SmsMessageEntity,
+        val normBody: String,
+        val amountPaise: Long,
+        val currencyUpper: String,
+        val refClean: String?,
+        val bodyKey: String,
+        val coreKey: String
+    )
+
     fun deduplicate(messages: List<SmsMessageEntity>): DedupeResult {
+        if (messages.isEmpty()) return DedupeResult(emptyList(), 0)
+
         // Prefer real Transaction category & exclude scam/promo noise
         val candidates = messages
             .filter {
@@ -58,13 +72,32 @@ object TransactionDeduplicator {
                 compareByDescending<SmsMessageEntity> { richnessScore(it) }
                     .thenByDescending { it.timestamp }
             )
+            .map { msg ->
+                val normBody = normalizeSnippet(msg.body)
+                val paise = ((msg.amount ?: 0.0) * 100.0).roundToLong()
+                val curr = msg.currency.uppercase(Locale.US)
+                val ref = msg.upiRef?.trim()?.takeIf { it.isNotBlank() }
+                CandidateEntry(
+                    msg = msg,
+                    normBody = normBody,
+                    amountPaise = paise,
+                    currencyUpper = curr,
+                    refClean = ref,
+                    bodyKey = "${msg.threadKey}|$normBody",
+                    coreKey = "${msg.transactionType}|$paise|$curr"
+                )
+            }
 
-        val seenSystemIds = mutableSetOf<Long>()
-        val seenUpiRefs = mutableSetOf<String>()
-        val kept = mutableListOf<SmsMessageEntity>()
+        val seenSystemIds = HashSet<Long>(candidates.size)
+        val seenUpiRefs = HashSet<String>(candidates.size)
+        val byBodyKey = HashMap<String, MutableList<CandidateEntry>>()
+        val byCoreKey = HashMap<String, MutableList<CandidateEntry>>()
+        val kept = ArrayList<SmsMessageEntity>(candidates.size)
         var merged = 0
 
-        for (msg in candidates) {
+        for (entry in candidates) {
+            val msg = entry.msg
+
             // 1. Exact systemSmsId duplicate
             val sysId = msg.systemSmsId
             if (sysId != null && !seenSystemIds.add(sysId)) {
@@ -73,59 +106,55 @@ object TransactionDeduplicator {
             }
 
             // 2. Exact UPI/UTR ref duplicate
-            val ref = msg.upiRef?.trim()?.takeIf { it.length >= 6 }
+            val ref = entry.refClean?.takeIf { it.length >= 6 }
             if (ref != null && !seenUpiRefs.add(ref)) {
                 merged++
                 continue
             }
 
-            val normBody = normalizeSnippet(msg.body)
-            val amountPaise = ((msg.amount ?: 0.0) * 100.0).roundToLong()
+            // 3. Exact same normalized message text from same sender within 72h (O(1) bucket)
+            val bodyMatches = byBodyKey[entry.bodyKey]
+            val isBodyDup = bodyMatches != null && bodyMatches.any { existing ->
+                val differentExplicitRefs = existing.refClean != null &&
+                    entry.refClean != null &&
+                    existing.refClean != entry.refClean
+                !differentExplicitRefs && abs(existing.msg.timestamp - msg.timestamp) <= 72L * 3_600_000L
+            }
+            if (isBodyDup) {
+                merged++
+                continue
+            }
 
-            val isDuplicate = kept.any { existing ->
-                val differentExplicitRefs = !existing.upiRef.isNullOrBlank() &&
-                    !msg.upiRef.isNullOrBlank() &&
-                    existing.upiRef != msg.upiRef
-                if (differentExplicitRefs) {
-                    return@any false
-                }
+            // 4. Semantic same-transaction alert within 24h (O(1) bucket by type+amount+currency)
+            val coreMatches = byCoreKey[entry.coreKey]
+            val isSemanticDup = coreMatches != null && coreMatches.any { existing ->
+                val differentExplicitRefs = existing.refClean != null &&
+                    entry.refClean != null &&
+                    existing.refClean != entry.refClean
+                if (differentExplicitRefs) return@any false
 
-                val timeDiff = abs(existing.timestamp - msg.timestamp)
-
-                // 3. Exact same normalized message text from same sender within 72h
-                if (existing.threadKey == msg.threadKey &&
-                    normalizeSnippet(existing.body) == normBody &&
-                    timeDiff <= 72L * 3_600_000L
-                ) {
-                    return@any true
-                }
-
-                // 4. Semantic same-transaction alert (dual-route SMS / with & without last4) within 24h
-                val existingPaise = ((existing.amount ?: 0.0) * 100.0).roundToLong()
-                val sameCore = existing.transactionType == msg.transactionType &&
-                    existingPaise == amountPaise &&
-                    existing.currency.equals(msg.currency, ignoreCase = true)
-
-                if (!sameCore || timeDiff > 24L * 3_600_000L) {
+                if (abs(existing.msg.timestamp - msg.timestamp) > 24L * 3_600_000L) {
                     return@any false
                 }
 
                 val sameAccount = when {
-                    !existing.accountLast4.isNullOrBlank() && !msg.accountLast4.isNullOrBlank() ->
-                        existing.accountLast4 == msg.accountLast4
-                    else -> existing.threadKey == msg.threadKey
+                    !existing.msg.accountLast4.isNullOrBlank() && !msg.accountLast4.isNullOrBlank() ->
+                        existing.msg.accountLast4 == msg.accountLast4
+                    else -> existing.msg.threadKey == msg.threadKey
                 }
-                // If one message has last4 and the other doesn't, still treat same bank/amount/type within 24h as duplicate
-                val sameBank = existing.threadKey == msg.threadKey || existing.displaySender.equals(msg.displaySender, ignoreCase = true)
+                val sameBank = existing.msg.threadKey == msg.threadKey ||
+                    existing.msg.displaySender.equals(msg.displaySender, ignoreCase = true)
 
                 sameAccount || sameBank
             }
-
-            if (isDuplicate) {
+            if (isSemanticDup) {
                 merged++
-            } else {
-                kept += msg
+                continue
             }
+
+            kept += msg
+            byBodyKey.getOrPut(entry.bodyKey) { mutableListOf() }.add(entry)
+            byCoreKey.getOrPut(entry.coreKey) { mutableListOf() }.add(entry)
         }
 
         // Return chronologically newest first
@@ -147,6 +176,6 @@ object TransactionDeduplicator {
 
     private fun normalizeSnippet(body: String): String =
         body.lowercase(Locale.US)
-            .replace(Regex("""\s+"""), " ")
+            .replace(WHITESPACE_REGEX, " ")
             .trim()
 }

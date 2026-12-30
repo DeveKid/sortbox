@@ -100,4 +100,27 @@ class TransactionDeduplicatorTest {
         assertEquals(2, res.unique.size)
         assertEquals(0, res.duplicatesMerged)
     }
+
+    @Test
+    fun deduplicatesTwoThousandMessagesQuickly() {
+        val base = 1_700_000_000_000L
+        val messages = (1..2000).map { i ->
+            tx(
+                id = i.toLong(),
+                sysId = i.toLong(),
+                threadKey = if (i % 2 == 0) "HDFCBK" else "ICICIB",
+                sender = if (i % 2 == 0) "HDFC Bank" else "ICICI Bank",
+                amount = (i % 400 + 100).toDouble(),
+                type = if (i % 5 == 0) TransactionType.CREDIT else TransactionType.DEBIT,
+                last4 = if (i % 2 == 0) "4821" else "5493",
+                ts = base - i * 3_600_000L,
+                body = "Rs. ${i % 400 + 100}.00 debited from A/c XX4821   at   MERCHANT$i"
+            )
+        }
+        val startMs = System.nanoTime() / 1_000_000L
+        val res = TransactionDeduplicator.deduplicate(messages)
+        val elapsedMs = (System.nanoTime() / 1_000_000L) - startMs
+        assertTrue("Expected non-empty dedupe result", res.unique.isNotEmpty())
+        assertTrue("Expected dedupe < 1000ms, took ${elapsedMs}ms", elapsedMs < 1000L)
+    }
 }

@@ -34,6 +34,7 @@ import com.sortbox.sms.data.sms.BackupManager
 import com.sortbox.sms.data.sms.SmsSystemSync
 import com.sortbox.sms.receivers.AutoCleanupWorker
 import com.sortbox.sms.receivers.ReminderNotificationWorker
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,7 +43,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -109,15 +112,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.Eagerly, AutoCleanupRules())
 
     val allMessages: StateFlow<List<SmsMessageEntity>> = dao.observeAllMessages()
+        .conflate()
+        .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val isDemoMode: StateFlow<Boolean> = combine(allMessages) { (msgs) ->
         msgs.isNotEmpty() && msgs.all { it.isDemo }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     val threadSummaries: StateFlow<List<ThreadSummary>> = combine(
         allMessages,
-        dao.observeThreadMeta()
+        dao.observeThreadMeta().conflate()
     ) { messages, metas ->
         val metaMap = metas.associateBy { it.threadKey }
         messages.groupBy { it.threadKey }
@@ -155,18 +161,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             .sortedWith(compareByDescending<ThreadSummary> { it.isPinned }.thenByDescending { it.lastTimestamp })
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val categoryUnreadCounts: StateFlow<Map<SmsCategory, Int>> = combine(threadSummaries) { (threads) ->
         SmsCategory.entries.associateWith { cat ->
             threads.filter { it.category == cat }.sumOf { it.unreadCount }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     val latestActiveOtp: StateFlow<SmsMessageEntity?> = combine(allMessages) { (msgs) ->
         val cutoff = System.currentTimeMillis() - 60 * 60_000L * 24 // active within last 24h
         msgs.firstOrNull { !it.otpCode.isNullOrBlank() && it.timestamp >= cutoff && it.category == SmsCategory.OTP }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val financeSummary: StateFlow<FinanceSummary> = combine(
         allMessages,
@@ -177,7 +186,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ) { msgs, timeRange, typeFilter, accountFilter, bucketFilter ->
         val startTs = timeRange.startTimestamp()
         val inRange = if (startTs > 0L) msgs.filter { it.timestamp >= startTs } else msgs
-        val deduped = TransactionDeduplicator.deduplicate(inRange)
+        val dedupedAll = TransactionDeduplicator.deduplicate(msgs)
+        val deduped = if (startTs > 0L) TransactionDeduplicator.deduplicate(inRange) else dedupedAll
 
         // Discover available bank/account pills from deduplicated transactions in this window
         val availableAccounts = deduped.unique
@@ -233,7 +243,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val latestBalances = FinanceAnalytics.extractLatestBalances(msgs)
-        val recurringCharges = FinanceAnalytics.detectRecurring(msgs)
+        val recurringCharges = FinanceAnalytics.detectRecurringFromUnique(dedupedAll.unique)
 
         FinanceSummary(
             totalDebit = debits.sumOf { it.amount ?: 0.0 },
@@ -249,11 +259,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             recurringCharges = recurringCharges,
             currency = accountScoped.firstOrNull()?.currency ?: "INR"
         )
-    }.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5000),
-        FinanceSummary(0.0, 0.0, 0.0, 0, 0, emptyList(), emptyMap(), emptyList(), emptyList())
-    )
+    }.flowOn(Dispatchers.Default)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            FinanceSummary(0.0, 0.0, 0.0, 0, 0, emptyList(), emptyMap(), emptyList(), emptyList())
+        )
 
     val orders: StateFlow<List<SmsMessageEntity>> = combine(allMessages, ordersTimeRange) { msgs, range ->
         val startTs = range.startTimestamp()
@@ -262,11 +273,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 (startTs == 0L || it.timestamp >= startTs)
         }.distinctBy { it.systemSmsId ?: it.id }
             .sortedByDescending { it.timestamp }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val orderGroups: StateFlow<List<ShipmentGroup>> = combine(orders) { (list) ->
         ShipmentGrouper.group(list)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val reminders: StateFlow<List<SmsMessageEntity>> = combine(allMessages, remindersTimeRange) { msgs, range ->
         val startTs = range.startTimestamp()
@@ -277,30 +290,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 (startTs == 0L || it.timestamp >= startTs)
         }.distinctBy { it.systemSmsId ?: it.id }
             .sortedWith(compareBy<SmsMessageEntity> { it.reminderDone }.thenByDescending { it.timestamp })
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val spamMessages: StateFlow<List<SmsMessageEntity>> = combine(allMessages) { (msgs) ->
         msgs.filter { it.category == SmsCategory.SPAM || it.spamScore >= 45 }
             .sortedByDescending { it.spamScore }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val promoMessages: StateFlow<List<SmsMessageEntity>> = combine(allMessages) { (msgs) ->
         msgs.filter { it.category == SmsCategory.PROMOTION }
             .sortedByDescending { it.timestamp }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val oldOtpCount: StateFlow<Int> = combine(allMessages, cleanupRules) { msgs, rules ->
         val cutoff = System.currentTimeMillis() - rules.deleteOtpAfterHours * 3_600_000L
         msgs.count { !it.otpCode.isNullOrBlank() && it.timestamp < cutoff }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     val askAnswer: StateFlow<QueryAnswer> = combine(askQuery, allMessages, askTimeRange) { q, msgs, range ->
         LocalQueryEngine.answer(q, msgs, range)
-    }.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5000),
-        LocalQueryEngine.answer("", emptyList(), TimeRangeFilter.LAST_1_MONTH)
-    )
+    }.flowOn(Dispatchers.Default)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            LocalQueryEngine.answer("", emptyList(), TimeRangeFilter.LAST_1_MONTH)
+        )
 
     init {
         viewModelScope.launch {
@@ -578,8 +596,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             emitToast("SMS permission needed — tap Allow SMS Access")
             return
         }
+        if (_isSyncing.value) return
+        _isSyncing.value = true
         viewModelScope.launch {
-            _isSyncing.value = true
             try {
                 val count = SmsSystemSync.syncFromDevice(app, dao, aiEngine)
                 when {
