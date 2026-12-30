@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -220,6 +221,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             hydrateAiFeedback()
+            if (prefs.senderFixVersion.first() < 2) {
+                val fixed = SmsSystemSync.repairSyncedMessages(app, dao, aiEngine)
+                prefs.setSenderFixVersion(2)
+                if (fixed > 0) {
+                    emitToast("Updated sender names for $fixed messages")
+                }
+            }
             refreshPermissionAndAutoSync()
         }
     }

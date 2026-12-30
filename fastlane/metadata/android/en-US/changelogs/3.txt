@@ -1,0 +1,4 @@
+- Fixed critical sender name bug where blank/non-numeric contact entries could hijack alphanumeric DLT senders (e.g. showing "PagerDuty Outgoing Numbers" on bank/OTP messages)
+- Automatically repairs existing sender display names and re-runs AI classification on first launch after updating (preserving read state, completed reminders, and manual overrides)
+- Fixed Light mode status bar and navigation bar icon contrast so clock and battery stay crisp and readable
+- Redesigned Sortbox app icon as a modern Adaptive Icon (with layered obsidian-indigo glow, glass tray mark, Android 13+ Material You monochrome layer, and crisp notification icon)

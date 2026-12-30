@@ -86,7 +86,7 @@ object SmsSystemSync {
                     val isOutgoing = type == Telephony.Sms.MESSAGE_TYPE_SENT || type == Telephony.Sms.MESSAGE_TYPE_OUTBOX
 
                     val normalizedPhone = normalizePhone(sender)
-                    val contactName = contactsMap[normalizedPhone]
+                    val contactName = normalizedPhone?.let { contactsMap[it] }
                     val isContact = contactName != null
                     val displaySender = contactName ?: EntityExtractor.cleanSenderDisplay(sender)
                     val threadKey = aiEngine.normalizeSenderKey(sender)
@@ -173,16 +173,82 @@ object SmsSystemSync {
                 val nameIdx = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
                 while (cursor.moveToNext()) {
                     val number = cursor.getString(numIdx) ?: continue
-                    val name = cursor.getString(nameIdx) ?: continue
-                    map[normalizePhone(number)] = name
+                    val name = cursor.getString(nameIdx)?.trim()?.takeIf { it.isNotBlank() } ?: continue
+                    val key = normalizePhone(number) ?: continue
+                    // Keep first valid non-blank contact name for this number
+                    map.putIfAbsent(key, name)
                 }
             }
         }
         return map
     }
 
-    private fun normalizePhone(raw: String): String {
-        val digits = raw.filter { it.isDigit() }
+    /**
+     * Re-resolves sender display names and AI classification for already-synced device messages
+     * using strict phone matching. Preserves read state, reminder completion, and manual overrides.
+     */
+    suspend fun repairSyncedMessages(
+        context: Context,
+        dao: SmsDao,
+        aiEngine: SmsAiEngine
+    ): Int = withContext(Dispatchers.IO) {
+        val contactsMap = loadContactMap(context)
+        val existing = dao.getAllMessages().filter { !it.isDemo }
+        if (existing.isEmpty()) return@withContext 0
+
+        val updated = existing.map { msg ->
+            val phoneKey = normalizePhone(msg.sender)
+            val contactName = phoneKey?.let { contactsMap[it] }
+            val isContact = contactName != null
+            val cleanDisplay = contactName ?: EntityExtractor.cleanSenderDisplay(msg.sender)
+            val threadKey = aiEngine.normalizeSenderKey(msg.sender)
+
+            if (msg.userOverridden || msg.isOutgoing) {
+                msg.copy(
+                    threadKey = threadKey,
+                    displaySender = cleanDisplay
+                )
+            } else {
+                val result = aiEngine.classify(sender = msg.sender, body = msg.body, isContact = isContact)
+                msg.copy(
+                    threadKey = threadKey,
+                    displaySender = cleanDisplay,
+                    category = result.category,
+                    confidence = result.confidence,
+                    topReasonsJoined = result.topReasons.joinToString("||"),
+                    otpCode = result.entities.otpCode,
+                    amount = result.entities.amount,
+                    currency = result.entities.currency,
+                    transactionType = result.entities.transactionType,
+                    accountLast4 = result.entities.accountLast4,
+                    merchant = result.entities.merchant,
+                    spendBucket = result.entities.spendBucket,
+                    upiRef = result.entities.upiRef,
+                    balance = result.entities.balance,
+                    pnrOrRef = result.entities.pnrOrRef,
+                    dueDateLabel = result.entities.dueDateLabel,
+                    reminderType = result.entities.reminderType,
+                    deliveryStatus = result.entities.deliveryStatus,
+                    spamScore = result.scam.score,
+                    spamReasonsJoined = result.scam.reasons.joinToString("||")
+                )
+            }
+        }
+        dao.insertMessages(updated)
+        updated.size
+    }
+
+    /**
+     * Returns a normalized 7–10 digit phone key, or null for alphanumeric DLT headers
+     * (e.g. "VM-HDFCBK-S"), blank strings, or shortcodes (< 7 digits).
+     */
+    internal fun normalizePhone(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        // Alphanumeric sender headers (e.g. VM-HDFCBK-S, AD-ICICIB-P) are never personal contacts
+        if (trimmed.any { it.isLetter() }) return null
+        val digits = trimmed.filter { it.isDigit() }
+        if (digits.length < 7) return null
         return if (digits.length > 10) digits.takeLast(10) else digits
     }
 }

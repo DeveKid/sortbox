@@ -24,6 +24,7 @@ class UserPreferences(private val context: Context) {
         val CLEANUP_PROMO_DAYS = intPreferencesKey("cleanup_promo_days")
         val CLEANUP_SPAM_DAYS = intPreferencesKey("cleanup_spam_days")
         val ONBOARDED = booleanPreferencesKey("onboarded")
+        val SENDER_FIX_VERSION = intPreferencesKey("sender_fix_version")
     }
 
     val themeMode: Flow<ThemeMode> = context.dataStore.data.map { prefs ->
@@ -35,6 +36,7 @@ class UserPreferences(private val context: Context) {
     val otpNotifications: Flow<Boolean> = context.dataStore.data.map { it[Keys.OTP_NOTIFICATION_ACTIONS] ?: true }
     val hideSpamBadge: Flow<Boolean> = context.dataStore.data.map { it[Keys.HIDE_SPAM_BADGE] ?: true }
     val onboarded: Flow<Boolean> = context.dataStore.data.map { it[Keys.ONBOARDED] ?: false }
+    val senderFixVersion: Flow<Int> = context.dataStore.data.map { it[Keys.SENDER_FIX_VERSION] ?: 0 }
 
     val cleanupRules: Flow<AutoCleanupRules> = context.dataStore.data.map { prefs ->
         AutoCleanupRules(
@@ -72,5 +74,9 @@ class UserPreferences(private val context: Context) {
 
     suspend fun setOnboarded(value: Boolean) {
         context.dataStore.edit { it[Keys.ONBOARDED] = value }
+    }
+
+    suspend fun setSenderFixVersion(version: Int) {
+        context.dataStore.edit { it[Keys.SENDER_FIX_VERSION] = version }
     }
 }

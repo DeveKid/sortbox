@@ -99,7 +99,7 @@ class SmsReceiver : BroadcastReceiver() {
 
         val channelId = if (otpCode != null) SortboxApp.CHANNEL_OTP else SortboxApp.CHANNEL_GENERAL
         val builder = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_sortbox)
             .setContentTitle(if (otpCode != null) "OTP $otpCode · $title" else title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
