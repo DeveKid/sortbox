@@ -23,12 +23,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.DropdownMenu
@@ -166,7 +166,7 @@ fun ThreadScreen(
                     }
                     Box {
                         IconButton(onClick = { showMoveMenu = true }) {
-                            Icon(Icons.Rounded.DriveFileMove, contentDescription = "Move Category")
+                            Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = "Move Category")
                         }
                         DropdownMenu(
                             expanded = showMoveMenu,

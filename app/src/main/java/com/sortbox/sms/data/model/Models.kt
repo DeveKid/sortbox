@@ -165,6 +165,30 @@ enum class TransactionTypeFilter(val label: String) {
     REFUND("Refunds")
 }
 
+data class AccountBalance(
+    val bank: String,
+    val accountLast4: String?,
+    val balance: Double,
+    val currency: String = "INR",
+    val timestamp: Long,
+    val threadKey: String = ""
+)
+
+data class RecurringCharge(
+    val merchant: String,
+    val sender: String,
+    val bucket: SpendBucket,
+    val averageAmount: Double,
+    val latestAmount: Double,
+    val currency: String = "INR",
+    val occurrences: Int,
+    val avgIntervalDays: Int,
+    val lastChargedAt: Long,
+    val nextExpectedAt: Long,
+    val priceChangePct: Double = 0.0,
+    val threadKey: String = ""
+)
+
 data class FinanceSummary(
     val totalDebit: Double,
     val totalCredit: Double,
@@ -175,6 +199,8 @@ data class FinanceSummary(
     val byBucket: Map<SpendBucket, Double>,
     val topMerchants: List<Pair<String, Double>>,
     val recentTransactions: List<TransactionItem>,
+    val latestBalances: List<AccountBalance> = emptyList(),
+    val recurringCharges: List<RecurringCharge> = emptyList(),
     val currency: String = "INR"
 )
 

@@ -11,13 +11,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Flight
 import androidx.compose.material.icons.rounded.LocalShipping
-import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Train
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -146,7 +146,7 @@ fun TransactionSmartCard(
     val icon = when (txType) {
         TransactionType.CREDIT -> Icons.Rounded.ArrowDownward
         TransactionType.REFUND -> Icons.Rounded.Replay
-        TransactionType.BILL_DUE -> Icons.Rounded.ReceiptLong
+        TransactionType.BILL_DUE -> Icons.AutoMirrored.Rounded.ReceiptLong
         else -> Icons.Rounded.ArrowUpward
     }
 
@@ -212,7 +212,7 @@ fun ReminderSmartCard(
         ReminderType.FLIGHT -> Icons.Rounded.Flight
         ReminderType.TRAIN -> Icons.Rounded.Train
         ReminderType.DELIVERY -> Icons.Rounded.LocalShipping
-        ReminderType.BILL -> Icons.Rounded.ReceiptLong
+        ReminderType.BILL -> Icons.AutoMirrored.Rounded.ReceiptLong
         else -> Icons.Rounded.Event
     }
 

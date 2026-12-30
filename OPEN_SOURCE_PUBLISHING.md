@@ -7,7 +7,7 @@ Sortbox is ready for open-source Android app stores:
 - **`dependenciesInfo { includeInApk = false; includeInBundle = false }`** (no `0x504B4453` Dependency Metadata block)
 - **Verified unsigned R8-minified release build** (`./gradlew assembleRelease` → ~1.7 MB universal APK)
 - **Pinned Gradle 8.8 wrapper SHA-256 checksum** in [`gradle/wrapper/gradle-wrapper.properties`](gradle/wrapper/gradle-wrapper.properties)
-- **Complete Fastlane metadata** under [`fastlane/metadata/android/en-US/`](fastlane/metadata/android/en-US/) (`title.txt`, `short_description.txt`, `full_description.txt`, `changelogs/1.txt`–`8.txt`, 512×512 `images/icon.png`, and 8 `images/phoneScreenshots/*.png`)
+- **Complete Fastlane metadata** under [`fastlane/metadata/android/en-US/`](fastlane/metadata/android/en-US/) (`title.txt`, `short_description.txt`, `full_description.txt`, `changelogs/1.txt`–`9.txt`, 512×512 `images/icon.png`, and 8 `images/phoneScreenshots/*.png`)
 - **GitHub Actions CI & automated APK release workflow** under [`.github/workflows/android-release.yml`](.github/workflows/android-release.yml)
 
 ---
@@ -31,19 +31,19 @@ F-Droid compiles Sortbox directly from source on its own reproducible build serv
    Repo: https://github.com/DeveKid/sortbox.git
 
    Builds:
-     - versionName: 1.0.7
-       versionCode: 8
-       commit: <FULL_40_CHAR_COMMIT_HASH_OF_v1.0.7>
+     - versionName: 1.1.0
+       versionCode: 9
+       commit: <FULL_40_CHAR_COMMIT_HASH_OF_v1.1.0>
        subdir: app
        gradle:
          - yes
 
    AutoUpdateMode: Version
    UpdateCheckMode: Tags
-   CurrentVersion: 1.0.7
-   CurrentVersionCode: 8
+   CurrentVersion: 1.1.0
+   CurrentVersionCode: 9
    ```
-   *(Replace `<FULL_40_CHAR_COMMIT_HASH_OF_v1.0.7>` with `git rev-parse v1.0.7^{commit}` — F-Droid requires the full 40-char commit hash, not a tag name.)*
+   *(Replace `<FULL_40_CHAR_COMMIT_HASH_OF_v1.1.0>` with `git rev-parse v1.1.0^{commit}` — F-Droid requires the full 40-char commit hash, not a tag name.)*
 3. Open a Merge Request against `fdroid/fdroiddata` titled `New app: Sortbox`.
    - GitLab CI will automatically run `fdroid lint`, `fdroid rewritemeta`, `fdroid build`, and `check apk`.
    - Do **not** add `Summary`, `Description`, `Changelog`, or images inside the `fdroiddata` MR — F-Droid reads those directly from `fastlane/metadata/android/en-US/` in this repo at the tagged commit.

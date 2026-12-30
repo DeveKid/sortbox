@@ -120,6 +120,27 @@ interface SmsDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertThreadMeta(meta: ThreadMetaEntity)
 
+    @Query("SELECT * FROM thread_meta")
+    suspend fun getAllThreadMeta(): List<ThreadMetaEntity>
+
+    @Query("SELECT systemSmsId FROM sms_messages WHERE threadKey = :threadKey AND systemSmsId IS NOT NULL")
+    suspend fun getThreadSystemIds(threadKey: String): List<Long>
+
+    @Query("SELECT systemSmsId FROM sms_messages WHERE id = :id LIMIT 1")
+    suspend fun getMessageSystemId(id: Long): Long?
+
+    @Query("SELECT systemSmsId FROM sms_messages WHERE otpCode IS NOT NULL AND timestamp < :cutoff AND systemSmsId IS NOT NULL")
+    suspend fun getOldOtpSystemIds(cutoff: Long): List<Long>
+
+    @Query("SELECT systemSmsId FROM sms_messages WHERE category = 'PROMOTION' AND timestamp < :cutoff AND systemSmsId IS NOT NULL")
+    suspend fun getOldPromoSystemIds(cutoff: Long): List<Long>
+
+    @Query("SELECT systemSmsId FROM sms_messages WHERE category = 'SPAM' AND timestamp < :cutoff AND systemSmsId IS NOT NULL")
+    suspend fun getOldSpamSystemIds(cutoff: Long): List<Long>
+
+    @Query("SELECT * FROM sms_messages WHERE id = :id LIMIT 1")
+    suspend fun getMessageById(id: Long): SmsMessageEntity?
+
     @Query("DELETE FROM sender_overrides")
     suspend fun clearSenderOverrides()
 

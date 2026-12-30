@@ -44,15 +44,24 @@ class SortboxApp : Application() {
                 getString(R.string.notification_channel_general),
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Personal messages, transactions, and bill reminders"
+                description = "Personal messages, transactions, and deliveries"
+            }
+            val reminderChannel = NotificationChannel(
+                CHANNEL_REMINDERS,
+                getString(R.string.notification_channel_reminders),
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Scheduled offline reminders for upcoming bills, flights, and trains"
             }
             manager.createNotificationChannel(otpChannel)
             manager.createNotificationChannel(generalChannel)
+            manager.createNotificationChannel(reminderChannel)
         }
     }
 
     companion object {
         const val CHANNEL_OTP = "sortbox_otp_channel"
         const val CHANNEL_GENERAL = "sortbox_general_channel"
+        const val CHANNEL_REMINDERS = "sortbox_reminders_channel"
     }
 }

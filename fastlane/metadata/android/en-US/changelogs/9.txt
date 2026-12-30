@@ -1,0 +1,6 @@
+- Full ROLE_SMS incoming handling: contact lookup, Telephony.Sms write, lockscreen privacy, thread deep-link, Mark Read & Inline Reply
+- Two-way cleanup & delete synced with Android's SMS provider
+- Unified shipment timelines in Orders grouped by AWB/Order ID
+- Offline WorkManager reminder alerts & zero-permission Add to Calendar
+- Finance 2.0: Account balances, recurring charges & formula-safe CSV export
+- Backup v2 preserving AI memory, pins/mutes & manual category overrides

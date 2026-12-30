@@ -22,9 +22,22 @@ class AutoCleanupWorker(
 
         val now = System.currentTimeMillis()
         val dao = app.database.smsDao()
-        dao.deleteOldOtps(now - rules.deleteOtpAfterHours * 3_600_000L)
-        dao.deleteOldPromotions(now - rules.deletePromoAfterDays * 86_400_000L)
-        dao.deleteOldSpam(now - rules.deleteSpamAfterDays * 86_400_000L)
+        val otpCutoff = now - rules.deleteOtpAfterHours * 3_600_000L
+        val promoCutoff = now - rules.deletePromoAfterDays * 86_400_000L
+        val spamCutoff = now - rules.deleteSpamAfterDays * 86_400_000L
+
+        val sysIdsToDelete = buildList {
+            addAll(dao.getOldOtpSystemIds(otpCutoff))
+            addAll(dao.getOldPromoSystemIds(promoCutoff))
+            addAll(dao.getOldSpamSystemIds(spamCutoff))
+        }
+        if (sysIdsToDelete.isNotEmpty()) {
+            com.sortbox.sms.data.sms.SmsSystemSync.deleteSystemSmsByIds(applicationContext, sysIdsToDelete)
+        }
+
+        dao.deleteOldOtps(otpCutoff)
+        dao.deleteOldPromotions(promoCutoff)
+        dao.deleteOldSpam(spamCutoff)
         return Result.success()
     }
 

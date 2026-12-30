@@ -160,6 +160,119 @@ object SmsSystemSync {
         }.getOrDefault(false)
     }
 
+    fun isDefaultSmsApp(context: Context): Boolean = runCatching {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            val rm = context.getSystemService(android.app.role.RoleManager::class.java)
+            rm != null && rm.isRoleHeld(android.app.role.RoleManager.ROLE_SMS)
+        } else {
+            Telephony.Sms.getDefaultSmsPackage(context) == context.packageName
+        }
+    }.getOrDefault(false)
+
+    /** Fast single-sender contact lookup for incoming SMS notifications and classification. */
+    fun lookupContactName(context: Context, rawSender: String): String? {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            return null
+        }
+        val phoneKey = normalizePhone(rawSender) ?: return null
+        return runCatching {
+            val lookupUri = Uri.withAppendedPath(
+                ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
+                Uri.encode(rawSender.trim())
+            )
+            context.contentResolver.query(
+                lookupUri,
+                arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    cursor.getString(0)?.trim()?.takeIf { it.isNotBlank() }
+                } else null
+            }
+        }.getOrNull() ?: loadContactMap(context)[phoneKey]
+    }
+
+    /** Inserts an incoming SMS into Telephony.Sms.Inbox when Sortbox holds ROLE_SMS. */
+    fun insertIncomingToTelephony(
+        context: Context,
+        sender: String,
+        body: String,
+        timestamp: Long
+    ): Long? {
+        if (!isDefaultSmsApp(context)) return null
+        return runCatching {
+            val values = android.content.ContentValues().apply {
+                put(Telephony.Sms.ADDRESS, sender)
+                put(Telephony.Sms.BODY, body)
+                put(Telephony.Sms.DATE, timestamp)
+                put(Telephony.Sms.READ, 0)
+                put(Telephony.Sms.SEEN, 1)
+                put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_INBOX)
+            }
+            context.contentResolver.insert(Telephony.Sms.Inbox.CONTENT_URI, values)
+                ?.lastPathSegment?.toLongOrNull()
+        }.getOrNull()
+    }
+
+    /** Inserts an outgoing SMS into Telephony.Sms.Sent when Sortbox holds ROLE_SMS. */
+    fun insertOutgoingToTelephony(
+        context: Context,
+        destination: String,
+        body: String,
+        timestamp: Long
+    ): Long? {
+        if (!isDefaultSmsApp(context)) return null
+        return runCatching {
+            val values = android.content.ContentValues().apply {
+                put(Telephony.Sms.ADDRESS, destination)
+                put(Telephony.Sms.BODY, body)
+                put(Telephony.Sms.DATE, timestamp)
+                put(Telephony.Sms.READ, 1)
+                put(Telephony.Sms.SEEN, 1)
+                put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_SENT)
+            }
+            context.contentResolver.insert(Telephony.Sms.Sent.CONTENT_URI, values)
+                ?.lastPathSegment?.toLongOrNull()
+        }.getOrNull()
+    }
+
+    /** Marks matching messages read in Android's Telephony.Sms provider when holding ROLE_SMS. */
+    fun markSystemThreadRead(context: Context, address: String) {
+        if (!isDefaultSmsApp(context) || address.isBlank()) return
+        runCatching {
+            val values = android.content.ContentValues().apply {
+                put(Telephony.Sms.READ, 1)
+                put(Telephony.Sms.SEEN, 1)
+            }
+            context.contentResolver.update(
+                Telephony.Sms.CONTENT_URI,
+                values,
+                "${Telephony.Sms.ADDRESS} = ? AND ${Telephony.Sms.READ} = 0",
+                arrayOf(address)
+            )
+        }
+    }
+
+    /** Deletes matching SMS rows from Android's Telephony.Sms provider when holding ROLE_SMS. */
+    fun deleteSystemSmsByIds(context: Context, ids: List<Long>): Int {
+        if (!isDefaultSmsApp(context) || ids.isEmpty()) return 0
+        var deleted = 0
+        runCatching {
+            ids.distinct().chunked(200).forEach { chunk ->
+                val placeholders = chunk.joinToString(",") { "?" }
+                val args = chunk.map { it.toString() }.toTypedArray()
+                deleted += context.contentResolver.delete(
+                    Telephony.Sms.CONTENT_URI,
+                    "${Telephony.Sms._ID} IN ($placeholders)",
+                    args
+                )
+            }
+        }
+        return deleted
+    }
+
     private fun loadContactMap(context: Context): Map<String, String> {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
             return emptyMap()

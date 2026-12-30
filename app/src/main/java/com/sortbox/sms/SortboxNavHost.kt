@@ -16,9 +16,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material3.Icon
@@ -60,12 +60,16 @@ private enum class TopTab(val route: String, val label: String, val icon: ImageV
     INBOX("inbox", "Inbox", Icons.Rounded.Forum),
     ORDERS("orders", "Orders", Icons.Rounded.LocalShipping),
     FINANCE("finance", "Finance", Icons.Rounded.AccountBalanceWallet),
-    REMINDERS("reminders", "Reminders", Icons.Rounded.EventNote),
+    REMINDERS("reminders", "Reminders", Icons.AutoMirrored.Rounded.EventNote),
     CLEANUP("cleanup", "Cleanup", Icons.Rounded.CleaningServices)
 }
 
 @Composable
-fun SortboxNavHost(viewModel: MainViewModel) {
+fun SortboxNavHost(
+    viewModel: MainViewModel,
+    pendingDeepLink: Pair<String, Long>? = null,
+    onConsumeDeepLink: () -> Unit = {}
+) {
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route ?: TopTab.INBOX.route
@@ -94,7 +98,7 @@ fun SortboxNavHost(viewModel: MainViewModel) {
     val isDemoMode by viewModel.isDemoMode.collectAsState()
     val hasSmsPermission by viewModel.hasSmsPermission.collectAsState()
     val isSyncing by viewModel.isSyncing.collectAsState()
-    val orders by viewModel.orders.collectAsState()
+    val orderGroups by viewModel.orderGroups.collectAsState()
     val ordersTimeRange by viewModel.ordersTimeRange.collectAsState()
     val financeSummary by viewModel.financeSummary.collectAsState()
     val financeTimeRange by viewModel.financeTimeRange.collectAsState()
@@ -119,6 +123,15 @@ fun SortboxNavHost(viewModel: MainViewModel) {
     LaunchedEffect(Unit) {
         viewModel.toastMessage.collect { msg ->
             snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    LaunchedEffect(pendingDeepLink) {
+        pendingDeepLink?.let { (threadKey, highlightId) ->
+            navController.navigate("thread/${Uri.encode(threadKey)}?highlightId=$highlightId") {
+                launchSingleTop = true
+            }
+            onConsumeDeepLink()
         }
     }
 
@@ -194,7 +207,7 @@ fun SortboxNavHost(viewModel: MainViewModel) {
 
                 composable(TopTab.ORDERS.route) {
                     OrdersScreen(
-                        orders = orders,
+                        orders = orderGroups,
                         timeRange = ordersTimeRange,
                         onTimeRangeChange = viewModel::setOrdersTimeRange,
                         onCopyText = viewModel::copyToClipboard,
@@ -213,6 +226,7 @@ fun SortboxNavHost(viewModel: MainViewModel) {
                         onTypeFilterChange = viewModel::setFinanceTypeFilter,
                         onAccountFilterChange = viewModel::setFinanceAccountFilter,
                         onBucketFilterChange = viewModel::setFinanceBucketFilter,
+                        onExportCsv = viewModel::exportFinanceCsv,
                         onOpenThread = { key -> navController.navigate("thread/${Uri.encode(key)}") },
                         onOpenAskAi = { showAskAi = true }
                     )
@@ -224,6 +238,7 @@ fun SortboxNavHost(viewModel: MainViewModel) {
                         timeRange = remindersTimeRange,
                         onTimeRangeChange = viewModel::setRemindersTimeRange,
                         onToggleDone = viewModel::setReminderDone,
+                        onScheduleReminder = viewModel::scheduleReminderNotification,
                         onOpenThread = { key -> navController.navigate("thread/${Uri.encode(key)}") }
                     )
                 }

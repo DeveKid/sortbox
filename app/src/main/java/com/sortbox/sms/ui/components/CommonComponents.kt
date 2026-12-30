@@ -10,10 +10,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
-import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.Pin
@@ -46,7 +46,7 @@ fun SmsCategory.icon(): ImageVector = when (this) {
     SmsCategory.TRANSACTION -> Icons.Rounded.AccountBalanceWallet
     SmsCategory.OTP -> Icons.Rounded.Pin
     SmsCategory.SHOPPING -> Icons.Rounded.LocalShipping
-    SmsCategory.REMINDER -> Icons.Rounded.EventNote
+    SmsCategory.REMINDER -> Icons.AutoMirrored.Rounded.EventNote
     SmsCategory.PROMOTION -> Icons.Rounded.LocalOffer
     SmsCategory.SPAM -> Icons.Rounded.Shield
 }

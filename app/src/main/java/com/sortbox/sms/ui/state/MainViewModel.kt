@@ -9,7 +9,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.sortbox.sms.SortboxApp
 import com.sortbox.sms.ai.ExtractiveLocalSummarizer
+import com.sortbox.sms.ai.FinanceAnalytics
 import com.sortbox.sms.ai.LocalQueryEngine
+import com.sortbox.sms.ai.ShipmentGroup
+import com.sortbox.sms.ai.ShipmentGrouper
 import com.sortbox.sms.ai.TransactionDeduplicator
 import com.sortbox.sms.data.db.SenderOverrideEntity
 import com.sortbox.sms.data.db.SmsMessageEntity
@@ -30,6 +33,7 @@ import com.sortbox.sms.data.seed.DemoDataSeeder
 import com.sortbox.sms.data.sms.BackupManager
 import com.sortbox.sms.data.sms.SmsSystemSync
 import com.sortbox.sms.receivers.AutoCleanupWorker
+import com.sortbox.sms.receivers.ReminderNotificationWorker
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -228,6 +232,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
+        val latestBalances = FinanceAnalytics.extractLatestBalances(msgs)
+        val recurringCharges = FinanceAnalytics.detectRecurring(msgs)
+
         FinanceSummary(
             totalDebit = debits.sumOf { it.amount ?: 0.0 },
             totalCredit = credits.sumOf { it.amount ?: 0.0 },
@@ -238,6 +245,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             byBucket = byBucket.entries.sortedByDescending { it.value }.associate { it.key to it.value },
             topMerchants = byMerchant.entries.sortedByDescending { it.value }.take(5).map { it.key to it.value },
             recentTransactions = items,
+            latestBalances = latestBalances,
+            recurringCharges = recurringCharges,
             currency = accountScoped.firstOrNull()?.currency ?: "INR"
         )
     }.stateIn(
@@ -253,6 +262,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 (startTs == 0L || it.timestamp >= startTs)
         }.distinctBy { it.systemSmsId ?: it.id }
             .sortedByDescending { it.timestamp }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val orderGroups: StateFlow<List<ShipmentGroup>> = combine(orders) { (list) ->
+        ShipmentGrouper.group(list)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val reminders: StateFlow<List<SmsMessageEntity>> = combine(allMessages, remindersTimeRange) { msgs, range ->
@@ -391,7 +404,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun markThreadRead(threadKey: String) {
-        viewModelScope.launch { dao.markThreadRead(threadKey) }
+        viewModelScope.launch {
+            dao.markThreadRead(threadKey)
+            val sampleSender = allMessages.value.firstOrNull { it.threadKey == threadKey }?.sender
+            if (sampleSender != null) {
+                SmsSystemSync.markSystemThreadRead(app, sampleSender)
+            }
+        }
     }
 
     fun togglePin(thread: ThreadSummary) {
@@ -409,6 +428,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteThread(threadKey: String) {
         viewModelScope.launch {
+            val sysIds = dao.getThreadSystemIds(threadKey)
+            if (sysIds.isNotEmpty()) {
+                SmsSystemSync.deleteSystemSmsByIds(app, sysIds)
+            }
             dao.deleteThread(threadKey)
             emitToast("Conversation deleted")
         }
@@ -416,6 +439,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteMessage(messageId: Long) {
         viewModelScope.launch {
+            val sysId = dao.getMessageSystemId(messageId)
+            if (sysId != null) {
+                SmsSystemSync.deleteSystemSmsByIds(app, listOf(sysId))
+            }
             dao.deleteMessageById(messageId)
             emitToast("Message removed")
         }
@@ -424,7 +451,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setReminderDone(messageId: Long, done: Boolean) {
         viewModelScope.launch {
             dao.setReminderDone(messageId, done)
+            if (done) {
+                ReminderNotificationWorker.cancel(app, messageId)
+            }
             emitToast(if (done) "Marked complete" else "Restored reminder")
+        }
+    }
+
+    fun scheduleReminderNotification(msg: SmsMessageEntity) {
+        val triggerAt = ReminderNotificationWorker.schedule(
+            context = app,
+            messageId = msg.id,
+            threadKey = msg.threadKey,
+            title = "${msg.reminderType?.label ?: "Reminder"} · ${msg.displaySender}",
+            body = msg.body,
+            dueDateLabel = msg.dueDateLabel
+        )
+        if (triggerAt != null) {
+            val fmt = java.text.SimpleDateFormat("dd MMM, hh:mm a", java.util.Locale.getDefault())
+            emitToast("Reminder set for ${fmt.format(java.util.Date(triggerAt))}")
+        } else {
+            emitToast("No upcoming date found to schedule")
         }
     }
 
@@ -456,13 +503,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun sendReply(threadKey: String, destination: String, displaySender: String, text: String) {
         if (text.isBlank()) return
         viewModelScope.launch {
+            val now = System.currentTimeMillis()
             val sentViaRadio = SmsSystemSync.sendSms(app, destination, text)
+            val sysId = if (sentViaRadio) {
+                SmsSystemSync.insertOutgoingToTelephony(app, destination, text.trim(), now)
+            } else null
             val msg = SmsMessageEntity(
+                systemSmsId = sysId,
                 threadKey = threadKey,
                 sender = destination,
                 displaySender = displaySender,
                 body = text.trim(),
-                timestamp = System.currentTimeMillis(),
+                timestamp = now,
                 isOutgoing = true,
                 isRead = true,
                 isDemo = !sentViaRadio,
@@ -569,9 +621,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val now = System.currentTimeMillis()
             val rules = cleanupRules.value
             val deleted = when (type) {
-                "OTP" -> dao.deleteOldOtps(now - rules.deleteOtpAfterHours * 3_600_000L)
-                "PROMO" -> dao.deleteOldPromotions(now + 1000L)
-                "SPAM" -> dao.deleteOldSpam(now + 1000L)
+                "OTP" -> {
+                    val cutoff = now - rules.deleteOtpAfterHours * 3_600_000L
+                    val sysIds = dao.getOldOtpSystemIds(cutoff)
+                    if (sysIds.isNotEmpty()) SmsSystemSync.deleteSystemSmsByIds(app, sysIds)
+                    dao.deleteOldOtps(cutoff)
+                }
+                "PROMO" -> {
+                    val cutoff = now + 1000L
+                    val sysIds = dao.getOldPromoSystemIds(cutoff)
+                    if (sysIds.isNotEmpty()) SmsSystemSync.deleteSystemSmsByIds(app, sysIds)
+                    dao.deleteOldPromotions(cutoff)
+                }
+                "SPAM" -> {
+                    val cutoff = now + 1000L
+                    val sysIds = dao.getOldSpamSystemIds(cutoff)
+                    if (sysIds.isNotEmpty()) SmsSystemSync.deleteSystemSmsByIds(app, sysIds)
+                    dao.deleteOldSpam(cutoff)
+                }
                 else -> 0
             }
             emitToast("Cleaned $deleted message(s)")
@@ -601,14 +668,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun exportBackup(uri: Uri) {
         viewModelScope.launch {
             val count = BackupManager.exportToUri(app, uri, dao)
-            emitToast("Exported $count messages locally")
+            emitToast("Exported $count messages + AI rules locally")
+        }
+    }
+
+    fun exportFinanceCsv(uri: Uri) {
+        viewModelScope.launch {
+            val items = financeSummary.value.recentTransactions
+            val csv = FinanceAnalytics.toCsv(items)
+            runCatching {
+                app.contentResolver.openOutputStream(uri)?.use { stream ->
+                    stream.write(csv.toByteArray(Charsets.UTF_8))
+                }
+            }.onSuccess {
+                emitToast("Exported ${items.size} transaction(s) to CSV")
+            }.onFailure {
+                emitToast("Failed to write CSV file")
+            }
         }
     }
 
     fun importBackup(uri: Uri) {
         viewModelScope.launch {
             val count = BackupManager.importFromUri(app, uri, dao, aiEngine)
-            emitToast("Restored & sorted $count messages")
+            hydrateAiFeedback()
+            emitToast("Restored $count new message(s) + AI rules")
         }
     }
 

@@ -81,6 +81,11 @@
             android:name=".receivers.OtpCopyReceiver"
             android:exported="false" />
 
+        <!-- Mark-read and inline reply notification actions -->
+        <receiver
+            android:name=".receivers.SmsNotificationActionReceiver"
+            android:exported="false" />
+
         <!-- Required service for Default SMS app role -->
         <service
             android:name=".receivers.HeadlessSmsSendService"

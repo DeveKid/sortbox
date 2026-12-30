@@ -1,5 +1,7 @@
 package com.sortbox.sms.ui.screens
 
+import android.content.Intent
+import android.provider.CalendarContract
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -16,17 +18,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Flight
 import androidx.compose.material.icons.rounded.LocalShipping
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
-import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Train
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -45,6 +51,7 @@ import com.sortbox.sms.data.db.SmsMessageEntity
 import com.sortbox.sms.data.model.ReminderType
 import com.sortbox.sms.data.model.SmsCategory
 import com.sortbox.sms.data.model.TimeRangeFilter
+import com.sortbox.sms.receivers.ReminderNotificationWorker
 import com.sortbox.sms.ui.components.GlassCard
 import com.sortbox.sms.ui.theme.LocalIsDarkTheme
 import com.sortbox.sms.ui.theme.SuccessGreen
@@ -56,8 +63,10 @@ fun RemindersScreen(
     timeRange: TimeRangeFilter,
     onTimeRangeChange: (TimeRangeFilter) -> Unit,
     onToggleDone: (Long, Boolean) -> Unit,
+    onScheduleReminder: (SmsMessageEntity) -> Unit,
     onOpenThread: (String) -> Unit
 ) {
+    val context = LocalContext.current
     val isDark = LocalIsDarkTheme.current
     val accent = SmsCategory.REMINDER.accentColor(isDark)
     var statusFilter by remember { mutableStateOf("ACTIVE") }
@@ -136,8 +145,11 @@ fun RemindersScreen(
                     ReminderType.FLIGHT -> Icons.Rounded.Flight
                     ReminderType.TRAIN -> Icons.Rounded.Train
                     ReminderType.DELIVERY -> Icons.Rounded.LocalShipping
-                    ReminderType.BILL -> Icons.Rounded.ReceiptLong
+                    ReminderType.BILL -> Icons.AutoMirrored.Rounded.ReceiptLong
                     else -> Icons.Rounded.Event
+                }
+                val parsedEpoch = remember(msg.dueDateLabel) {
+                    ReminderNotificationWorker.parseDueDateEpoch(msg.dueDateLabel)
                 }
 
                 GlassCard(
@@ -164,7 +176,7 @@ fun RemindersScreen(
                         }
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -204,6 +216,52 @@ fun RemindersScreen(
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = if (msg.reminderDone) MaterialTheme.colorScheme.onSurfaceVariant else accent
                                 )
+                            }
+
+                            // Zero-permission proactive actions: Add to Calendar & Offline Alert
+                            if (!msg.reminderDone && parsedEpoch != null) {
+                                Row(
+                                    modifier = Modifier.padding(top = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(9.dp),
+                                        color = accent.copy(alpha = 0.14f),
+                                        onClick = { onScheduleReminder(msg) }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = accent, modifier = Modifier.size(13.dp))
+                                            Text("Notify me", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), color = accent)
+                                        }
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(9.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        onClick = {
+                                            val calIntent = Intent(Intent.ACTION_INSERT).apply {
+                                                data = CalendarContract.Events.CONTENT_URI
+                                                putExtra(CalendarContract.Events.TITLE, "${msg.reminderType?.label ?: "Reminder"}: ${msg.displaySender}")
+                                                putExtra(CalendarContract.Events.DESCRIPTION, msg.body)
+                                                putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, parsedEpoch)
+                                                putExtra(CalendarContract.EXTRA_EVENT_END_TIME, parsedEpoch + 3_600_000L)
+                                            }
+                                            runCatching { context.startActivity(calIntent) }
+                                        }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(13.dp))
+                                            Text("Calendar", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
+                                        }
+                                    }
+                                }
                             }
                         }
                         IconButton(onClick = { onToggleDone(msg.id, !msg.reminderDone) }) {

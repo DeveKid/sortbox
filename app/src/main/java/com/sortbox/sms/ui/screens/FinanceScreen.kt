@@ -1,5 +1,8 @@
 package com.sortbox.sms.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,15 +18,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -47,6 +54,11 @@ import com.sortbox.sms.ui.components.GlassCard
 import com.sortbox.sms.ui.components.formatRelativeTime
 import com.sortbox.sms.ui.theme.LocalIsDarkTheme
 import com.sortbox.sms.ui.theme.SuccessGreen
+import com.sortbox.sms.ui.theme.WarningAmber
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
 
 private fun bucketColor(bucket: SpendBucket): Color = when (bucket) {
     SpendBucket.FOOD -> Color(0xFFF59E0B)
@@ -71,11 +83,15 @@ fun FinanceScreen(
     onTypeFilterChange: (TransactionTypeFilter) -> Unit,
     onAccountFilterChange: (String?) -> Unit,
     onBucketFilterChange: (SpendBucket?) -> Unit,
+    onExportCsv: (Uri) -> Unit,
     onOpenThread: (String) -> Unit,
     onOpenAskAi: () -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
     val maxBucket = summary.byBucket.values.maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
+    val csvLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri -> uri?.let(onExportCsv) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -88,7 +104,7 @@ fun FinanceScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
                     Text("Finance", style = MaterialTheme.typography.headlineMedium)
                     val dedupeLabel = if (summary.duplicatesMerged > 0) {
                         " · ${summary.duplicatesMerged} duplicate${if (summary.duplicatesMerged == 1) "" else "s"} merged"
@@ -98,6 +114,29 @@ fun FinanceScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+                if (summary.recentTransactions.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(100),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+                        ),
+                        onClick = {
+                            val stamp = SimpleDateFormat("yyyy-MM", Locale.US).format(Date())
+                            csvLauncher.launch("sortbox-finance-$stamp.csv")
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(Icons.Rounded.Download, contentDescription = "Export CSV", modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary)
+                            Text("CSV", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
                 }
             }
         }
@@ -111,10 +150,9 @@ fun FinanceScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 TimeRangeFilter.entries.forEach { range ->
-                    val selected = timeRange == range
                     FilterPill(
                         label = range.label,
-                        selected = selected,
+                        selected = timeRange == range,
                         accent = MaterialTheme.colorScheme.primary,
                         onClick = { onTimeRangeChange(range) }
                     )
@@ -214,6 +252,125 @@ fun FinanceScreen(
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.primary
                             )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Latest Parsed Bank Account Balances
+        if (summary.latestBalances.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Rounded.AccountBalance, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
+                        Text("Latest Account Balances", style = MaterialTheme.typography.titleMedium)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        summary.latestBalances.forEach { bal ->
+                            GlassCard(
+                                modifier = Modifier.widthIn(min = 148.dp),
+                                onClick = { if (bal.threadKey.isNotBlank()) onOpenThread(bal.threadKey) }
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(13.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = buildString {
+                                            append(bal.bank)
+                                            bal.accountLast4?.let { append(" ••$it") }
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = LocalQueryEngine.formatMoney(bal.balance, bal.currency),
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "As of ${formatRelativeTime(bal.timestamp)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Detected Monthly Recurring Charges (Subscriptions, SIPs, EMIs, Bills)
+        if (summary.recurringCharges.isNotEmpty()) {
+            item {
+                val dateFmt = SimpleDateFormat("dd MMM", Locale.getDefault())
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Rounded.Autorenew, contentDescription = null, tint = Color(0xFFFB7185), modifier = Modifier.size(18.dp))
+                                Text("Recurring Charges", style = MaterialTheme.typography.titleMedium)
+                            }
+                            Text(
+                                "${summary.recurringCharges.size} detected",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        summary.recurringCharges.take(5).forEach { rc ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { if (rc.threadKey.isNotBlank()) onOpenThread(rc.threadKey) }
+                                    .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                    Text(
+                                        text = rc.merchant,
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val meta = buildList {
+                                        add("Every ~${rc.avgIntervalDays}d")
+                                        add("Next ~${dateFmt.format(Date(rc.nextExpectedAt))}")
+                                        if (rc.priceChangePct >= 4.5) add("▲ ${rc.priceChangePct.roundToInt()}%")
+                                        else if (rc.priceChangePct <= -4.5) add("▼ ${(-rc.priceChangePct).roundToInt()}%")
+                                    }.joinToString(" · ")
+                                    Text(
+                                        text = meta,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (rc.priceChangePct >= 4.5) WarningAmber else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    text = LocalQueryEngine.formatMoney(rc.latestAmount, rc.currency),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
                 }
