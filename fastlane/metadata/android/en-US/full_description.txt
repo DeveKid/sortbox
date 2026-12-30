@@ -1,15 +1,15 @@
 Sortbox is a clean, lightweight, open-source Android SMS organizer designed as a private replacement for Microsoft SMS Organizer.
 
 Key features:
-- No account or sign-in required. No android.permission.INTERNET permission.
-- Automatic on-device sorting into Personal, Finance, OTP, Orders, Bills & Travel, Promos, and Spam.
-- Dedicated Orders & Deliveries tab tracking shipments, couriers (Delhivery, Ekart, BlueDart, Shadowfax, etc.), AWB/order IDs, and doorstep delivery OTPs with one-tap copy.
+- No account or sign-in required. Does not declare android.permission.INTERNET.
+- Automatic on-device sorting into Personal, Finance, OTP, Orders, Bills & Travel, Promos, and Spam (including Devanagari Marathi/Hindi promo detection).
+- Dedicated Orders & Deliveries tab tracking shipments, couriers (Delhivery, Porter, Dunzo, Borzo, WeFast, Ekart, BlueDart, Shadowfax), AWB/order IDs, and doorstep delivery OTPs with one-tap copy.
 - Instant OTP copy button in the notification shade and inbox hero card.
-- Offline Finance dashboard summarizing debits, credits, refunds, spending categories, and top merchants.
-- Upcoming Bills, Flight/Train PNR, and Appointment reminders.
+- Deduplicated Finance dashboard merging duplicate bank/UPI alerts, filtering out loan/offer noise, with Time Range (1M default, This Month, 3M, 6M, 1Y, All), Bank, Debits/Credits/Refunds, and Category filters.
+- Upcoming Bills, Flight/Train PNR, and Appointment reminders with completion checkboxes and time-range filters (excluding scheduled maintenance notices).
 - On-device Scam Guard flagging phishing links, KYC expiry scams, and unknown bank impersonators.
-- Ask Your Inbox: instant natural-language queries computed locally.
-- Self-learning classifier: move any sender to a new category and Sortbox learns your preference locally.
+- Ask Your Inbox: time-filtered natural-language queries computed locally, returning all matched actual messages with inline full-SMS expansion and Open in thread highlight jumping.
+- Bottom-anchored threads with jump-to-bottom button, smart cards, "Why?" AI explanation, and self-learning sender overrides.
 - Scheduled auto-cleanup for expired OTPs, promotional clutter, and spam.
-- Light, Dark, AMOLED Black, and Material You themes.
-- Local JSON backup and restore via Storage Access Framework.
+- System, Light, Dark, AMOLED Black, and Material You themes plus a custom Adaptive Icon.
+- Built-in Test Local AI Classifier inside Settings and local JSON backup/restore via Storage Access Framework.

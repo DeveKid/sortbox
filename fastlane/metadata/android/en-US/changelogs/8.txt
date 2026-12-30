@@ -1,0 +1,3 @@
+- Added F-Droid/Fastlane store icon (512x512) and 8 feature preview screenshots covering Inbox, Orders, Finance, Ask Your Inbox, Thread View, Reminders, Spam & Cleanup, and Settings
+- Updated README and store listing descriptions to match the current release
+- Verified unsigned R8-minified release build and zero INTERNET permission for F-Droid inclusion

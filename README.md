@@ -11,7 +11,7 @@
 
 A lightweight, zero-sign-in, on-device AI replacement for Microsoft SMS Organizer built with **Kotlin + Jetpack Compose + Material 3 + Room**.
 
-> **Download latest build:** Grab `app-debug.apk` from [**Sortbox v1.0.6 Releases**](https://github.com/DeveKid/sortbox/releases/tag/v1.0.6).
+> **Download latest build:** Grab `app-debug.apk` from [**Sortbox v1.0.7 Releases**](https://github.com/DeveKid/sortbox/releases/tag/v1.0.7).
 
 ## Feature Previews
 
@@ -25,7 +25,7 @@ A lightweight, zero-sign-in, on-device AI replacement for Microsoft SMS Organize
 | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5_thread.png" alt="Thread View with Highlighted AI Match" width="210" /> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6_reminders.png" alt="Reminders for Bills and Travel" width="210" /> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7_cleanup.png" alt="Spam Guard and Cleanup" width="210" /> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/8_settings.png" alt="Settings and Local AI Classifier" width="210" /> |
 | Latest messages anchored at bottom, AI match highlight, smart cards & **Why?** | Bills, flight & train PNRs with Active/Done status and time-range filters | Scam Guard phishing risk scores, one-tap cleanup & scheduled rules | Themes (System/Light/Dark/AMOLED), Material You, backups & **Test Local AI Classifier** |
 
-> *Note: Previews are generated from the current `v1.0.6` UI design system and sample messages; they double as F-Droid/IzzyOnDroid store assets under [`fastlane/metadata/android/en-US/images/`](fastlane/metadata/android/en-US/images/).*
+> *Note: Previews are generated from the current `v1.0.7` UI design system and sample messages; they double as F-Droid/IzzyOnDroid store assets under [`fastlane/metadata/android/en-US/images/`](fastlane/metadata/android/en-US/images/).*
 
 ## Privacy Guarantee
 - **Zero internet access:** `android.permission.INTERNET` is **not declared** in [`AndroidManifest.xml`](app/src/main/AndroidManifest.xml) and is absent from the compiled APK (verified automatically in CI via `aapt2 dump permissions`). Android OS blocks all outbound network calls. Note that `androidx.work` transitively merges `ACCESS_NETWORK_STATE` for job scheduling, which grants no internet access.
